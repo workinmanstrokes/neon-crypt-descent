@@ -34,13 +34,15 @@ function gameplay(on){
   var send=function(){if(playing===on)call(on?'gameplayStart':'gameplayStop',function(s){on?s.game.gameplayStart():s.game.gameplayStop()})};
   if(sdk)send();else init().then(send); // synchronous once the SDK is up, so gameplayStop always precedes an ad request
 }
-/** Opt-in rewarded video. Resolves true only when the ad finished. */
+function signal(n){try{root.dispatchEvent(new Event(n))}catch(e){}}
+/** Opt-in rewarded video. Resolves true only when the ad finished. Fires portal:adstart / portal:adend on window so the
+    game can mute its audio while the ad plays (CrazyGames requires it). */
 function rewarded(){
   if(!sdk||adOpen)return Promise.resolve(false);
-  var was=playing;gameplay(false);adOpen=true;log.push('rewarded');
+  var was=playing;gameplay(false);adOpen=true;log.push('rewarded');signal('portal:adstart');
   return new Promise(function(res){
     try{sdk.ad.requestAd('rewarded',{adStarted:function(){},adFinished:function(){res(true)},adError:function(){res(false)}})}catch(e){res(false)}
-  }).then(function(ok){adOpen=false;if(was)gameplay(true);return ok});
+  }).then(function(ok){adOpen=false;signal('portal:adend');if(was)gameplay(true);return ok});
 }
 root.Portal={active:active,log:log,init:init,loadingFinished:loadingFinished,gameplay:gameplay,rewarded:rewarded,available:function(){return !!sdk&&!adOpen}};
 if(active)init();

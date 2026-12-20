@@ -13,7 +13,7 @@ const STUB = mode => `window.__sdkLog=[];window.CrazyGames={SDK:{init:()=>Promis
 
 (async () => {
   await new Promise(r => srv.listen(0, r)); const base = 'http://127.0.0.1:' + srv.address().port + '/index.html';
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
   async function open(mode) {
     const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
     await ctx.clock.install();
@@ -45,7 +45,11 @@ const STUB = mode => `window.__sdkLog=[];window.CrazyGames={SDK:{init:()=>Promis
     await T(page, () => { const st = NCD.getState(); st.goldEarned = 40; st.kills = 3; });
     await die(page); await page.clock.runFor(500);
     ok("stubbed SDK: the death screen offers a second wind", await btn(page).isVisible());
-    await btn(page).click(); await page.clock.runFor(1500);
+    await page.locator("#btn-mute").dispatchEvent("pointerdown").catch(() => {}); await T(page, () => NCD.sfxInit());
+    await btn(page).click(); await page.clock.runFor(300);
+    ok("the music stops while the ad plays", await T(page, () => !!(NCD.sfxAdPaused && NCD.sfxAdPaused())));
+    await page.clock.runFor(1200);
+    ok("the music is back after the ad", await T(page, () => !!NCD.sfxAdPaused && !NCD.sfxAdPaused()));
     const r = await info(page);
     ok("a finished ad revives at half HP and undoes the banking", r.mode === "playing" && r.revived && r.hp === Math.ceil(r.maxHp / 2) && r.gold === g0, r);
     await T(page, () => { NCD.getState().goldEarned += 10; }); await page.clock.runFor(2500);

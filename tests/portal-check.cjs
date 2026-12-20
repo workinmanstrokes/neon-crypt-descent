@@ -7,9 +7,9 @@ const ROOT = path.join(__dirname, '..');
 const srv = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
   fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(b); }); });
 const results = []; const ok = (name, pass, info) => { results.push(!!pass); console.log((pass ? 'PASS ' : 'FAIL ') + name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); };
-const STUB = mode => `window.__sdkLog=[];window.CrazyGames={SDK:{init:()=>Promise.resolve(),
+const STUB = mode => `window.__sdkLog=[];window.CrazyGames={SDK:{init:${mode === 'slow' ? '()=>new Promise(()=>{})' : '()=>Promise.resolve()'},
   game:{loadingStart(){__sdkLog.push('loadingStart')},loadingStop(){__sdkLog.push('loadingStop')},gameplayStart(){__sdkLog.push('gameplayStart')},gameplayStop(){__sdkLog.push('gameplayStop')}},
-  ad:{requestAd(t,cb){__sdkLog.push('requestAd:'+t);cb.adStarted&&cb.adStarted();setTimeout(()=>${mode === 'error' ? "cb.adError({code:'other'})" : 'cb.adFinished()'},800)}}}};`;
+  ad:{requestAd(t,cb){__sdkLog.push('requestAd:'+t);${mode === 'silent' ? 'return;' : ''}cb.adStarted&&cb.adStarted();setTimeout(()=>${mode === 'error' ? "cb.adError({code:'other'})" : 'cb.adFinished()'},800)}}}};`;
 
 (async () => {
   await new Promise(r => srv.listen(0, r)); const base = 'http://127.0.0.1:' + srv.address().port + '/index.html';
@@ -26,7 +26,11 @@ const STUB = mode => `window.__sdkLog=[];window.CrazyGames={SDK:{init:()=>Promis
   }
   const T = (page, fn, a) => page.evaluate(fn, a);
   const start = page => T(page, () => { NCD.startRun(); });
-  const die = page => T(page, () => { const st = NCD.getState(); st.player.iframes = 0; st.player.rollT = 0; NCD.playerHit(st, 99999); });
+  // A level-up during play opens the boon picker; take a boon first so the hit lands (otherwise this test flakes).
+  const die = async page => {
+    if ((await T(page, () => NCD.getState().mode)) === "boon") { await page.locator(".boon-card").first().click(); await page.clock.runFor(300); }
+    await T(page, () => { const st = NCD.getState(); st.player.iframes = 0; st.player.rollT = 0; NCD.playerHit(st, 99999); });
+  };
   const info = page => T(page, () => { const st = NCD.getState(), s = NCD.loadSave(); return { mode: st.mode, hp: st.player.hp, maxHp: st.player.maxHp, revived: !!st.revived, gold: s.gold, runs: s.runs, kills: s.kills, earned: Math.round(st.goldEarned) }; });
   const btn = page => page.locator("#btn-revive");
 
@@ -75,6 +79,29 @@ const STUB = mode => `window.__sdkLog=[];window.CrazyGames={SDK:{init:()=>Promis
     const after = await info(page);
     ok("an ad error gives no revive and keeps the death screen", after.mode === "dead" && !after.revived && after.gold === before.gold && await page.locator("#over").isVisible(), { before, after });
     ok("no page errors (ad error)", errs.length === 0, errs);
+    await ctx.close(); }
+
+  // 6. SDK init never finishes: treated as no SDK (no offer, no SDK calls)
+  { const { ctx, page, errs } = await open("slow");
+    await page.clock.runFor(4000); await start(page); await page.clock.runFor(1500);
+    await die(page); await page.clock.runFor(500);
+    ok("SDK init never finishes: no second-wind offer", (await info(page)).mode === "dead" && !(await btn(page).isVisible()));
+    const log = await T(page, () => window.__sdkLog);
+    ok("SDK init never finishes: no calls into the unready SDK", !log.some(n => /^(loading|gameplay|requestAd)/.test(n)), log);
+    ok("no page errors (slow SDK)", errs.length === 0, errs);
+    await ctx.close(); }
+
+  // 7. Ad never answers: after the backstop the death screen stays, no revive, music back
+  { const { ctx, page, errs } = await open("silent");
+    await start(page); await page.clock.runFor(1500);
+    await die(page); await page.clock.runFor(500);
+    await T(page, () => NCD.sfxInit());
+    const before = await info(page);
+    await btn(page).click(); await page.clock.runFor(11000);
+    const after = await info(page);
+    ok("an ad that never answers gives no revive and keeps the death screen", after.mode === "dead" && !after.revived && after.gold === before.gold && await page.locator("#over").isVisible(), { before, after });
+    ok("the music is back after an ad that never answers", await T(page, () => !!NCD.sfxAdPaused && !NCD.sfxAdPaused()));
+    ok("no page errors (silent ad)", errs.length === 0, errs);
     await ctx.close(); }
 
   await browser.close(); srv.close();

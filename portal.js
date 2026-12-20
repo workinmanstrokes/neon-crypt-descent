@@ -22,7 +22,12 @@ function init(){
     try{
       if(!(root.CrazyGames&&root.CrazyGames.SDK))await timeout(loadScript(SDK_URL),3000);
       var S=root.CrazyGames&&root.CrazyGames.SDK;
-      if(S){await timeout(S.init(),3000);sdk=S;call('loadingStart',function(s){s.game.loadingStart()})}
+      if(S){
+        // Use the SDK only once its init has really finished, even if that is after the 3 s wait; a stuck init means no ads.
+        var up=S.init().then(function(){sdk=S;if(!loaded)call('loadingStart',function(s){s.game.loadingStart()});if(playing&&!adOpen)call('gameplayStart',function(s){s.game.gameplayStart()})});
+        up.catch(function(e){console.warn('CrazyGames SDK init failed',e)});
+        await timeout(up,3000);
+      }
     }catch(e){console.warn('CrazyGames SDK unavailable',e)}
     root.addEventListener('keydown',function(ev){if(['ArrowDown','ArrowUp','ArrowLeft','ArrowRight',' '].indexOf(ev.key)>=0&&ev.target===document.body)ev.preventDefault()});
   })();
@@ -40,9 +45,12 @@ function signal(n){try{root.dispatchEvent(new Event(n))}catch(e){}}
 function rewarded(){
   if(!sdk||adOpen)return Promise.resolve(false);
   var was=playing;gameplay(false);adOpen=true;log.push('rewarded');signal('portal:adstart');
+  var t1=0,t2=0;
   return new Promise(function(res){
-    try{sdk.ad.requestAd('rewarded',{adStarted:function(){},adFinished:function(){res(true)},adError:function(){res(false)}})}catch(e){res(false)}
-  }).then(function(ok){adOpen=false;signal('portal:adend');if(was)gameplay(true);return ok});
+    // Backstop: an ad that never starts (10 s) or never ends (90 s) counts as failed, so the game is never left frozen.
+    var started=false;t1=setTimeout(function(){if(!started)res(false)},10000);t2=setTimeout(function(){res(false)},90000);
+    try{sdk.ad.requestAd('rewarded',{adStarted:function(){started=true},adFinished:function(){res(true)},adError:function(){res(false)}})}catch(e){res(false)}
+  }).then(function(ok){clearTimeout(t1);clearTimeout(t2);adOpen=false;signal('portal:adend');if(was)gameplay(true);return ok});
 }
 root.Portal={active:active,log:log,init:init,loadingFinished:loadingFinished,gameplay:gameplay,rewarded:rewarded,available:function(){return !!sdk&&!adOpen}};
 if(active)init();

@@ -130,12 +130,14 @@ h2{letter-spacing:3px}
     <div class="sub" id="over-sub"></div>
     <div class="stats-grid" id="over-stats"></div>
     <div class="gold-line" id="over-gold"></div>
+    <button class="btn mag hidden" id="btn-revive">SECOND WIND (AD)</button>
     <button class="btn" id="btn-retry">RUN IT BACK</button>
     <button class="btn mag" id="btn-over-shop">ARMORY</button>
     <button class="btn ghost" id="btn-over-menu">MENU</button>
   </div>
 </div>
 
+<script src="portal.js"></script>
 <script>
 'use strict';
 /* ============================================================
@@ -1839,6 +1841,7 @@ function refreshMenu() {
 }
 function showMenu() {
   if (state) state.mode = 'menu';
+  if (typeof Portal !== 'undefined') Portal.gameplay(false);
   sfxSetMusicMode('calm');
   hideAllOverlays();
   refreshMenu();
@@ -1854,11 +1857,13 @@ function togglePause() {
   if (!state) return;
   if (state.mode === 'playing') {
     state.mode = 'paused';
+    if (typeof Portal !== 'undefined') Portal.gameplay(false);
     sfxSetMusicMode('calm');
     refreshPauseMute();
     show('pause');
   } else if (state.mode === 'paused') {
     state.mode = 'playing';
+    if (typeof Portal !== 'undefined') Portal.gameplay(true);
     sfxSetMusicMode('play');
     hide('pause');
   }
@@ -1969,7 +1974,28 @@ function showOver(st, won) {
   }
   const g = el('over-gold');
   if (g) g.textContent = 'Banked gold: ' + loadSave().gold + '  •  Best depth: Room ' + loadSave().bestDepth;
+  const rv = el('btn-revive');
+  if (rv) { rv.disabled = false; rv.classList.toggle('hidden', !(!won && !st.revived && typeof Portal !== 'undefined' && Portal.available())); }
+  if (typeof Portal !== 'undefined') Portal.gameplay(false);
   show('over');
+}
+/* CrazyGames only: opt-in rewarded ad, revive at half HP once per run. Undoes the banking dieRun did, so the run's
+   gold, kills and run count are banked once when the run really ends. Best depth is left as is. */
+function secondWind() {
+  const st = state, rv = el('btn-revive');
+  if (!st || st.mode !== 'dead' || st.revived || typeof Portal === 'undefined' || !Portal.available()) return;
+  if (rv) rv.disabled = true;
+  Portal.rewarded().then(function (ok) {
+    if (state !== st || st.mode !== 'dead' || el('over').classList.contains('hidden')) return;
+    if (!ok) { if (rv) rv.classList.add('hidden'); return; }
+    if (st.goldBanked) {
+      st.save.gold -= Math.round(st.goldEarned); st.save.kills -= st.kills; st.save.runs--;
+      storeSave(st.save); st.goldBanked = false;
+    }
+    const p = st.player;
+    st.revived = true; p.hp = Math.ceil(p.maxHp / 2); p.iframes = 2; st.mode = 'playing';
+    hideAllOverlays(); sfxSetMusicMode('play'); Portal.gameplay(true);
+  });
 }
 
 function startRun() {
@@ -1979,6 +2005,7 @@ function startRun() {
   hideAllOverlays();
   state = newRun(save, W, H);
   state.mode = 'playing';
+  if (typeof Portal !== 'undefined') Portal.gameplay(true);
 }
 
 // ---------- input: drag to move, tap to dodge-roll ----------
@@ -2066,6 +2093,7 @@ function init() {
   const wire = function (id, fn) { const n = el(id); if (n) n.addEventListener('click', fn); };
   wire('btn-start', startRun);
   wire('btn-retry', startRun);
+  wire('btn-revive', secondWind);
   wire('btn-shop', showShop);
   wire('btn-over-shop', showShop);
   wire('btn-shop-back', showMenu);
@@ -2093,6 +2121,7 @@ function init() {
   }
   showMenu();
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(frame);
+  if (typeof Portal !== 'undefined') Portal.loadingFinished();
 }
 init();
 

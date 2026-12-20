@@ -32,3 +32,11 @@ A high-end mobile roguelike for the Arcade — single self-contained `index.html
 - Repo `workinmanstrokes/neon-crypt-descent` does NOT exist yet — repo creation needs the browser route (Scofather web UI); the GitHub App gets 403 on repo creation. Once created, push these files to `main`.
 - Arcade copy is live at the URL above.
 - Still needs Mike's on-phone playtest (60 FPS + feel on his S25 Ultra) — nothing here proves that.
+
+## CrazyGames build
+
+`node tools/build-crazygames.mjs` writes `out/neon-crypt-descent-crazygames.zip` (index.html at the root, no service worker or manifest) for upload at developer.crazygames.com.
+`portal.js` talks to the CrazyGames SDK v3 only in that build (or with `?portal=crazygames`); everywhere else it does nothing and the game shows no ads.
+The only ad is opt-in: "SECOND WIND (AD)" on the death screen revives you at half HP once per run (the run's gold is still banked only once). If the SDK is blocked the offer never appears.
+
+Test: `PW_PATH=<path to playwright-core> CHROME=<path to Chrome or Edge> node tests/portal-check.cjs` (stubbed SDK: no SDK, ad finishes, ad errors).

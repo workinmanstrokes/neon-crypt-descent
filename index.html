@@ -130,12 +130,14 @@ h2{letter-spacing:3px}
     <div class="sub" id="over-sub"></div>
     <div class="stats-grid" id="over-stats"></div>
     <div class="gold-line" id="over-gold"></div>
+    <button class="btn mag hidden" id="btn-revive">SECOND WIND (AD)</button>
     <button class="btn" id="btn-retry">RUN IT BACK</button>
     <button class="btn mag" id="btn-over-shop">ARMORY</button>
     <button class="btn ghost" id="btn-over-menu">MENU</button>
   </div>
 </div>
 
+<script src="portal.js"></script>
 <script>
 'use strict';
 /* ============================================================
@@ -250,7 +252,7 @@ const AudioFX = (function () {
   const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
   let goldStep = 0, lastGoldAt = 0;
   // synthwave music loop (oscillator-based, quiet, ducks between rooms)
-  let musicGain = null, musicTimer = null, musicStep = 0, musicMode = 'calm';
+  let musicGain = null, musicTimer = null, musicStep = 0, musicMode = 'calm', adPaused = false;
   const BASS_LINE = [55, 55, 65.41, 49, 55, 55, 82.41, 73.42];
   try { muted = (typeof localStorage !== 'undefined') && localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { muted = false; }
   const lastPlay = {};
@@ -299,13 +301,22 @@ const AudioFX = (function () {
     } catch (e) { musicTimer = null; }
   }
   function musicTick() {
-    if (!ac || muted || !musicGain) return;
+    if (!ac || muted || !musicGain || adPaused) return;
     try {
       const f = BASS_LINE[musicStep % BASS_LINE.length];
       tone(f, 0.22, 'sawtooth', 0.05, 0, 0, musicGain);
       if (musicStep % 2 === 0) tone(f * 4, 0.16, 'sine', 0.025, 0, 0, musicGain);
       musicStep++;
     } catch (e) {}
+  }
+  // CrazyGames: silence while a rewarded ad plays (music loop skips, context suspended)
+  function setAdPaused(on) {
+    adPaused = !!on;
+    try { if (ac) { if (on && ac.state === 'running') ac.suspend(); else if (!on && ac.state === 'suspended') ac.resume(); } } catch (e) {}
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('portal:adstart', function () { setAdPaused(true); });
+    window.addEventListener('portal:adend', function () { setAdPaused(false); });
   }
   function setMusicMode(mode) {
     musicMode = mode;
@@ -381,6 +392,7 @@ const AudioFX = (function () {
     isMuffled: function () { return muffled; },
     setMusicMode: setMusicMode,
     getMusicMode: function () { return musicMode; },
+    isAdPaused: function () { return adPaused; },
     goldStep: function () { return goldStep; }
   };
 })();
@@ -392,6 +404,7 @@ function sfxSetHpFrac(f) { AudioFX.setHpFrac(f); }
 function sfxIsMuffled() { return AudioFX.isMuffled(); }
 function sfxSetMusicMode(m) { AudioFX.setMusicMode(m); }
 function sfxGetMusicMode() { return AudioFX.getMusicMode(); }
+function sfxAdPaused() { return AudioFX.isAdPaused(); }
 function sfxGoldStep() { return AudioFX.goldStep(); }
 </script>
 
@@ -1839,6 +1852,7 @@ function refreshMenu() {
 }
 function showMenu() {
   if (state) state.mode = 'menu';
+  if (typeof Portal !== 'undefined') Portal.gameplay(false);
   sfxSetMusicMode('calm');
   hideAllOverlays();
   refreshMenu();
@@ -1854,11 +1868,13 @@ function togglePause() {
   if (!state) return;
   if (state.mode === 'playing') {
     state.mode = 'paused';
+    if (typeof Portal !== 'undefined') Portal.gameplay(false);
     sfxSetMusicMode('calm');
     refreshPauseMute();
     show('pause');
   } else if (state.mode === 'paused') {
     state.mode = 'playing';
+    if (typeof Portal !== 'undefined') Portal.gameplay(true);
     sfxSetMusicMode('play');
     hide('pause');
   }
@@ -1969,7 +1985,28 @@ function showOver(st, won) {
   }
   const g = el('over-gold');
   if (g) g.textContent = 'Banked gold: ' + loadSave().gold + '  •  Best depth: Room ' + loadSave().bestDepth;
+  const rv = el('btn-revive');
+  if (rv) { rv.disabled = false; rv.classList.toggle('hidden', !(!won && !st.revived && typeof Portal !== 'undefined' && Portal.available())); }
+  if (typeof Portal !== 'undefined') Portal.gameplay(false);
   show('over');
+}
+/* CrazyGames only: opt-in rewarded ad, revive at half HP once per run. Undoes the banking dieRun did, so the run's
+   gold, kills and run count are banked once when the run really ends. Best depth is left as is. */
+function secondWind() {
+  const st = state, rv = el('btn-revive');
+  if (!st || st.mode !== 'dead' || st.revived || typeof Portal === 'undefined' || !Portal.available()) return;
+  if (rv) rv.disabled = true;
+  Portal.rewarded().then(function (ok) {
+    if (state !== st || st.mode !== 'dead' || el('over').classList.contains('hidden')) return;
+    if (!ok) { if (rv) rv.classList.add('hidden'); return; }
+    if (st.goldBanked) {
+      st.save.gold -= Math.round(st.goldEarned); st.save.kills -= st.kills; st.save.runs--;
+      storeSave(st.save); st.goldBanked = false;
+    }
+    const p = st.player;
+    st.revived = true; p.hp = Math.ceil(p.maxHp / 2); p.iframes = 2; st.mode = 'playing';
+    hideAllOverlays(); sfxSetMusicMode('play'); Portal.gameplay(true);
+  });
 }
 
 function startRun() {
@@ -1979,6 +2016,7 @@ function startRun() {
   hideAllOverlays();
   state = newRun(save, W, H);
   state.mode = 'playing';
+  if (typeof Portal !== 'undefined') Portal.gameplay(true);
 }
 
 // ---------- input: drag to move, tap to dodge-roll ----------
@@ -2066,6 +2104,7 @@ function init() {
   const wire = function (id, fn) { const n = el(id); if (n) n.addEventListener('click', fn); };
   wire('btn-start', startRun);
   wire('btn-retry', startRun);
+  wire('btn-revive', secondWind);
   wire('btn-shop', showShop);
   wire('btn-over-shop', showShop);
   wire('btn-shop-back', showMenu);
@@ -2093,6 +2132,7 @@ function init() {
   }
   showMenu();
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(frame);
+  if (typeof Portal !== 'undefined') Portal.loadingFinished();
 }
 init();
 
@@ -2109,7 +2149,7 @@ globalThis.NCD = {
   ENEMY_TYPES: ENEMY_TYPES, mulberry32: mulberry32, clamp: clamp,
   sfxPlay: sfxPlay, sfxInit: sfxInit, sfxToggleMute: sfxToggleMute, sfxIsMuted: sfxIsMuted,
   sfxSetHpFrac: sfxSetHpFrac, sfxIsMuffled: sfxIsMuffled,
-  sfxSetMusicMode: sfxSetMusicMode, sfxGetMusicMode: sfxGetMusicMode, sfxGoldStep: sfxGoldStep,
+  sfxSetMusicMode: sfxSetMusicMode, sfxGetMusicMode: sfxGetMusicMode, sfxAdPaused: sfxAdPaused, sfxGoldStep: sfxGoldStep,
   spawnBurst: spawnBurst, spawnShards: spawnShards, addRing: addRing, addRipple: addRipple,
   haptic: haptic, togglePause: togglePause, startRun: startRun,
   getState: function () { return state; }

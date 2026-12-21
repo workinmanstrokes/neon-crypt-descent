@@ -68,8 +68,20 @@ h1{animation:titleGlow 2.6s ease-in-out infinite}
 .boon-card .ic{font-size:26px;line-height:1;margin-right:8px;vertical-align:middle}
 .boon-card h3{display:flex;align-items:center}
 .shop-row{background:linear-gradient(160deg,rgba(0,240,255,.10),rgba(123,47,255,.08));box-shadow:0 0 14px rgba(0,240,255,.18)}
-.mute-btn{position:absolute;top:10px;right:10px;z-index:8;width:42px;height:42px;border-radius:50%;border:1px solid rgba(0,240,255,.6);background:rgba(3,4,16,.7);color:#00f0ff;font-size:19px;cursor:pointer}
-.pause-btn{right:58px}
+.mute-btn{position:absolute;top:10px;right:10px;z-index:8;width:44px;height:44px;border-radius:50%;border:1px solid rgba(0,240,255,.6);background:rgba(3,4,16,.7);color:#00f0ff;font-size:19px;cursor:pointer}
+.pause-btn{right:62px}
+.menu-row{display:flex;gap:10px;width:min(360px,92vw)}
+.menu-row .btn{flex:1;width:auto;font-size:15px;padding:10px 6px}
+.syn-line{color:#ffd319;font-size:12.5px;line-height:1.4;margin-top:6px;font-weight:700}
+.syn-line.dim{color:#8fd8ff;font-weight:400}
+#journal{justify-content:flex-start;padding-top:64px}
+#journal h2{font-size:22px}
+.j-card{width:min(360px,92vw);min-height:44px;background:rgba(123,47,255,.12);border:1.5px solid rgba(123,47,255,.65);border-radius:12px;padding:10px 12px;text-align:left}
+.j-card h3{font-size:15px;color:#ffd319;margin-bottom:2px}
+.j-card p{font-size:12.5px;color:#c9ecff;line-height:1.4}
+.j-card.locked{opacity:.55;border-style:dashed}
+.j-card.locked h3{color:#7d93a8}
+.j-head{width:min(360px,92vw);text-align:left;color:#00f0ff;font-size:13px;letter-spacing:2px;margin-top:6px}
 #pause .btn{margin-top:2px}
 h2{letter-spacing:3px}
 </style>
@@ -92,12 +104,12 @@ h2{letter-spacing:3px}
   <div id="menu" class="overlay">
     <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
     <h1>NEON CRYPT<br><span class="mag">DESCENT</span></h1>
-    <div class="sub">10 rooms. One boss. Drag to move, auto-attack does the shooting, tap to dodge-roll. Clear a room, pick a boon, go deeper.</div>
+    <div class="sub">10 rooms. One boss. Drag to move, auto-attack does the shooting, tap to dodge-roll. Clear a room, pick a boon, go deeper. Rooms shuffle every run — pair boons to wake synergies.</div>
     <div class="stat-line" id="menu-best">Best depth: — &nbsp;•&nbsp; Gold: <b>0</b></div>
     <button class="btn" id="btn-start">ENTER THE CRYPT</button>
     <button class="btn" id="btn-daily">📅 DAILY DESCENT — same crypt for everyone today</button>
     <div id="loopkit-menu"></div>
-    <button class="btn mag" id="btn-shop">ARMORY — UPGRADES</button>
+    <div class="menu-row"><button class="btn mag" id="btn-shop">ARMORY</button><button class="btn ghost" id="btn-journal">📖 BOON JOURNAL</button></div>
     <div class="hint">Drag anywhere to move &nbsp;•&nbsp; Tap (quick, no drag) to dodge-roll — brief invincibility<br>Attacks fire on their own at the nearest enemy. Elites every 3rd room.</div>
   </div>
 
@@ -120,6 +132,17 @@ h2{letter-spacing:3px}
       <div class="boon-grid" id="shop-boons" style="margin-top:8px"></div>
     </div>
     <button class="btn ghost" id="btn-shop-back">BACK</button>
+  </div>
+
+  <div id="journal" class="overlay hidden">
+    <h2>BOON JOURNAL</h2>
+    <div class="stat-line" id="journal-count">Boons discovered: 0 / 5 (0%)</div>
+    <div class="sub">Pick a boon in a run to discover it. Own both boons of a pair in one run to wake its synergy.</div>
+    <div class="j-head">BOONS</div>
+    <div class="boon-grid" id="journal-boons"></div>
+    <div class="j-head">SYNERGIES</div>
+    <div class="boon-grid" id="journal-synergies"></div>
+    <button class="btn ghost" id="btn-journal-back">BACK</button>
   </div>
 
   <div id="boon" class="overlay hidden">
@@ -357,6 +380,74 @@ const BOONS = {
   ricochet: { name: 'Ricochet Shots', icon: '↪️', desc: 'Your projectiles bounce to another enemy after a hit.', max: 3 }
 };
 const BOON_IDS = ['fire', 'chain', 'lifesteal', 'blades', 'ricochet'];
+/* Synergy pairs: own BOTH boons in one run -> named bonus effect.
+   Every effect below is wired into combat code (see hasSynergy uses). */
+const SYNERGIES = [
+  { id: 'shatterstorm', pair: ['fire', 'chain'], name: 'Shatterstorm', icon: '🌩️',
+    desc: 'Chain Lightning arcs to +1 extra enemy and arc damage rises from 50% to 65%.' },
+  { id: 'glacial-halo', pair: ['fire', 'blades'], name: 'Glacial Halo', icon: '🧊',
+    desc: '+1 orbiting blade, wider orbit (78px), blade damage +40%.' },
+  { id: 'storm-circuit', pair: ['chain', 'ricochet'], name: 'Storm Circuit', icon: '🔌',
+    desc: 'Shots bounce +1 extra time and Chain Lightning reaches 230px (was 170px).' },
+  { id: 'sanguine-orbit', pair: ['lifesteal', 'blades'], name: 'Sanguine Orbit', icon: '🩸',
+    desc: 'Blade hits heal you for double the usual Lifesteal share.' },
+  { id: 'thawing-heart', pair: ['lifesteal', 'fire'], name: 'Thawing Heart', icon: '🫀',
+    desc: 'Frost Trail damage +50%, and every frost tick also heals you 0.4 HP.' },
+  { id: 'returning-tithe', pair: ['ricochet', 'lifesteal'], name: 'Returning Tithe', icon: '🪙',
+    desc: 'Bounced hits deal +35% damage and heal you 1 HP.' }
+];
+function activeSynergies(boons) {
+  boons = boons || {};
+  return SYNERGIES.filter(function (syn) { return (boons[syn.pair[0]] || 0) > 0 && (boons[syn.pair[1]] || 0) > 0; });
+}
+function hasSynergy(st, id) {
+  return !!(st && st.boons) && activeSynergies(st.boons).some(function (syn) { return syn.id === id; });
+}
+/* Pairs this pick would complete (other half owned, this half not yet),
+   and pairs already active that involve this boon. For pick-card hints. */
+function synergyHints(boons, id) {
+  const completes = [], active = [];
+  for (const syn of SYNERGIES) {
+    if (syn.pair.indexOf(id) === -1) continue;
+    const other = syn.pair[0] === id ? syn.pair[1] : syn.pair[0];
+    if ((boons[id] || 0) > 0 && (boons[other] || 0) > 0) active.push(syn);
+    else if ((boons[other] || 0) > 0) completes.push(syn);
+  }
+  return { completes: completes, active: active };
+}
+/* ---- boon journal (own namespaced key; never touches save/Loop Kit) ---- */
+const JOURNAL_KEY = 'neon-crypt-descent-journal-v1';
+function loadJournal() {
+  let j = { boons: {}, synergies: {} };
+  try {
+    const raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(JOURNAL_KEY) : null;
+    if (raw) { const parsed = JSON.parse(raw); if (parsed && typeof parsed === 'object') j = { boons: parsed.boons || {}, synergies: parsed.synergies || {} }; }
+  } catch (e) {}
+  /* Armory-owned boons were plainly discovered already: seed them in. */
+  let seeded = false;
+  try {
+    for (const id of loadSave().ownedBoons) if (BOONS[id] && !j.boons[id]) { j.boons[id] = 1; seeded = true; }
+  } catch (e) {}
+  if (seeded) storeJournal(j);
+  return j;
+}
+function storeJournal(j) {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(JOURNAL_KEY, JSON.stringify(j)); } catch (e) {}
+}
+function discoverBoon(id) {
+  if (!BOONS[id]) return;
+  const j = loadJournal(); j.boons[id] = (j.boons[id] || 0) + 1; storeJournal(j);
+}
+function discoverSynergy(id) {
+  const j = loadJournal(); if (!j.synergies[id]) { j.synergies[id] = true; storeJournal(j); }
+}
+function journalStats() {
+  const j = loadJournal();
+  const found = BOON_IDS.filter(function (id) { return !!j.boons[id]; }).length;
+  const synFound = SYNERGIES.filter(function (syn) { return !!j.synergies[syn.id]; }).length;
+  return { found: found, total: BOON_IDS.length, pct: Math.round(100 * found / BOON_IDS.length),
+           synFound: synFound, synTotal: SYNERGIES.length, journal: j };
+}
 const ENEMY_TYPES = {
   chaser:  { hp: 30, speed: 92,  r: 14, dmg: 8,  color: '#ff2e4d', score: 1 },
   shooter: { hp: 24, speed: 70,  r: 13, dmg: 8,  color: '#ff9f1c', score: 1 },
@@ -386,6 +477,7 @@ function buyBoon(save, id) {
   save.gold -= 100;
   save.ownedBoons.push(id);
   storeSave(save);
+  discoverBoon(id);
   return true;
 }
 function selectStartBoon(save, id) {
@@ -601,7 +693,8 @@ function newRun(save, W, H, opts) {
     embers: [], bladeA: 0,
     // UX pass state: player ribbon trail, explosion ripples, clear zoom pulse
     trail: [], ripples: [], zoomPulse: 0,
-    daily: !!opts.daily, rng: opts.rng || null, loopRecorded: false
+    daily: !!opts.daily, rng: null, runSeed: 0, roomPlan: null, roomTheme: null,
+    synergyToast: '', synergyToastT: 0, loopRecorded: false
   };
   // ambient drifting embers (background life, purely visual)
   const EMBER_COLORS = ['#00f0ff', '#ff2bd6', '#ffd319', '#a6ff00'];
@@ -612,9 +705,41 @@ function newRun(save, W, H, opts) {
       a: rand(0.15, 0.5), color: EMBER_COLORS[i % EMBER_COLORS.length]
     });
   }
+  /* Every run is seeded: daily = Loop Kit date seed (same crypt all
+     day), normal = fresh random seed (new shuffle every run). The one
+     rng drives room order, obstacles, spawns and boon-pool rolls. */
+  st.runSeed = (opts.seed !== undefined ? opts.seed : Math.floor(Math.random() * 4294967296)) >>> 0;
+  st.rng = opts.rng || mulberry32(st.runSeed);
+  st.roomPlan = makeRoomPlan(st.rng);
+  st.boonPool = shuffled(BOON_IDS, st.rng);
   if (save.startBoon) applyBoon(st, save.startBoon);
-  loadRoom(st, 1, st.rng || undefined);
+  loadRoom(st, 1, st.rng);
   return st;
+}
+
+/* Room themes: rooms 2-9 are a shuffled deck of these (room 1 is the
+   gentle entry, room 10 the Warden's gate). Theme changes obstacle
+   density and enemy mix for real; difficulty still scales with depth. */
+const ROOM_THEMES = [
+  { id: 'hunting', name: 'Hunting Gallery', ob: [3, 5], mix: { chaser: 0.75, shooter: 0.15, splitter: 0.05, shield: 0.05 } },
+  { id: 'crossfire', name: 'Crossfire Nave', ob: [4, 6], mix: { chaser: 0.25, shooter: 0.55, splitter: 0.10, shield: 0.10 } },
+  { id: 'brood', name: 'Brood Hollow', ob: [2, 4], mix: { chaser: 0.30, shooter: 0.10, splitter: 0.50, shield: 0.10 } },
+  { id: 'aegis', name: 'Aegis Vault', ob: [4, 6], mix: { chaser: 0.30, shooter: 0.15, splitter: 0.10, shield: 0.45 } },
+  { id: 'pillars', name: 'Pillar Maze', ob: [6, 8], mix: { chaser: 0.40, shooter: 0.25, splitter: 0.20, shield: 0.15 } },
+  { id: 'choir', name: 'Empty Choir', ob: [1, 2], extra: 2, mix: { chaser: 0.45, shooter: 0.25, splitter: 0.15, shield: 0.15 } },
+  { id: 'champion', name: "Champion's Pit", ob: [2, 3], champion: true, mix: { chaser: 0.50, shooter: 0.20, splitter: 0.15, shield: 0.15 } },
+  { id: 'shifting', name: 'Shifting Crypt', ob: [3, 6], extra: 1, mix: { chaser: 0.35, shooter: 0.25, splitter: 0.20, shield: 0.20 } }
+];
+function shuffled(arr, rng) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+function makeRoomPlan(rng) {
+  const deck = shuffled(ROOM_THEMES, rng);
+  return [{ id: 'entry', name: 'Crypt Mouth', ob: [2, 4], mix: { chaser: 0.70, shooter: 0.20, splitter: 0.05, shield: 0.05 } }]
+    .concat(deck)
+    .concat([{ id: 'gate', name: "Warden's Gate", ob: [3, 5], extra: 1, mix: { chaser: 0.30, shooter: 0.25, splitter: 0.20, shield: 0.25 } }]);
 }
 
 // ---------- room generation ----------
@@ -622,10 +747,10 @@ function newRun(save, W, H, opts) {
 // Obstacles snap to the 46px arena grid and keep a minimum 150px
 // center-to-center spacing, so no two cover rectangles ever overlap.
 const GRID = 46;
-function genRoom(n, rng, W, H) {
+function genRoom(n, rng, W, H, theme) {
   rng = rng || Math.random;
   const obstacles = [];
-  const nOb = randi(3, 6, rng);
+  const nOb = theme ? randi(theme.ob[0], theme.ob[1], rng) : randi(3, 6, rng);
   let tries = 0;
   while (obstacles.length < nOb && tries < 80) {
     tries++;
@@ -647,19 +772,27 @@ function genRoom(n, rng, W, H) {
     obstacles.push({ x: x, y: y, w: w, h: h });
   }
   const spawns = [];
-  const count = Math.min(4 + n, 14);
+  const count = Math.min(4 + n + (theme && theme.extra ? theme.extra : 0), 16);
   for (let i = 0; i < count; i++) {
     let type = 'chaser';
     const r = rng();
-    if (n >= 4 && r < 0.18) type = 'shield';
-    else if (n >= 3 && r < 0.38) type = 'splitter';
-    else if (n >= 2 && r < 0.62) type = 'shooter';
+    if (theme) {
+      /* theme mix, still respecting enemy unlock depths */
+      const m = theme.mix;
+      if (r < m.shield) type = n >= 4 ? 'shield' : 'chaser';
+      else if (r < m.shield + m.splitter) type = n >= 3 ? 'splitter' : 'chaser';
+      else if (r < m.shield + m.splitter + m.shooter) type = n >= 2 ? 'shooter' : 'chaser';
+    } else {
+      if (n >= 4 && r < 0.18) type = 'shield';
+      else if (n >= 3 && r < 0.38) type = 'splitter';
+      else if (n >= 2 && r < 0.62) type = 'shooter';
+    }
     spawns.push({ type: type, elite: false });
   }
-  if (n === 3 || n === 6 || n === 9) {
+  if (n === 3 || n === 6 || n === 9 || (theme && theme.champion && n >= 5)) {
     spawns.push({ type: choice(['chaser', 'shooter', 'splitter', 'shield'], rng), elite: true });
   }
-  return { obstacles: obstacles, spawns: spawns };
+  return { obstacles: obstacles, spawns: spawns, theme: theme ? theme.id : null };
 }
 
 function spawnPos(st, rng) {
@@ -682,17 +815,19 @@ function loadRoom(st, n, rng) {
   st.bossRoom = false;
   st.roomCleared = false;
   st.enemies = []; st.bullets = []; st.ebullets = []; st.telegraphs = []; st.firePatches = [];
-  const gen = genRoom(n, rng, st.W, st.H);
+  const theme = (st.roomPlan && st.roomPlan[n - 1]) || null;
+  st.roomTheme = theme;
+  const gen = genRoom(n, rng, st.W, st.H, theme || undefined);
   st.obstacles = gen.obstacles;
   for (const s of gen.spawns) {
     const pos = spawnPos(st, rng);
-    st.enemies.push(makeEnemy(s.type, pos.x, pos.y, n, s.elite));
+    st.enemies.push(makeEnemy(s.type, pos.x, pos.y, n, s.elite, rng));
   }
-  st.banner = 'ROOM ' + n + ' / ' + st.roomsTotal;
+  st.banner = 'ROOM ' + n + ' / ' + st.roomsTotal + (theme ? ' — ' + theme.name.toUpperCase() : '');
   st.bannerT = 1.6;
 }
 
-function makeEnemy(type, x, y, room, elite) {
+function makeEnemy(type, x, y, room, elite, rng) {
   const base = ENEMY_TYPES[type];
   const hpMul = 1 + (room - 1) * 0.22;
   const dmgMul = 1 + (room - 1) * 0.08;
@@ -700,10 +835,10 @@ function makeEnemy(type, x, y, room, elite) {
     type: type, x: x, y: y, r: base.r, elite: !!elite,
     hp: base.hp * hpMul * (elite ? 3 : 1),
     maxHp: base.hp * hpMul * (elite ? 3 : 1),
-    speed: base.speed * (elite ? 0.9 : 1) * rand(0.92, 1.08),
+    speed: base.speed * (elite ? 0.9 : 1) * rand(0.92, 1.08, rng),
     dmg: Math.round(base.dmg * dmgMul * (elite ? 1.4 : 1)),
-    color: base.color, flash: 0, hitCd: 0, shootCd: rand(1, 2.2),
-    bladeCd: 0, fireCd: 0, angle: 0, wob: rand(0, TAU),
+    color: base.color, flash: 0, hitCd: 0, shootCd: rand(1, 2.2, rng),
+    bladeCd: 0, fireCd: 0, angle: 0, wob: rand(0, TAU, rng),
     spawnT: 0.5, squash: 0, charging: false
   };
   if (elite) e.r = base.r * 1.5;
@@ -741,21 +876,29 @@ function loadBossRoom(st, rng) {
 
 // ---------- boons ----------
 function rollBoons(st, rng) {
-  rng = rng || Math.random;
-  const pool = BOON_IDS.filter(function (id) { return (st.boons[id] || 0) < BOONS[id].max; });
-  const picks = [];
-  const copy = pool.slice();
-  while (picks.length < 3 && copy.length > 0) {
-    const i = Math.floor(rng() * copy.length);
-    picks.push(copy.splice(i, 1)[0]);
-  }
-  return picks;
+  rng = rng || (st && st.rng) || Math.random;
+  /* pool order was shuffled at run start; re-shuffle the eligible
+     remainder each pick so offers differ room to room and run to run */
+  const order = (st && st.boonPool) ? st.boonPool : BOON_IDS;
+  const pool = order.filter(function (id) { return (st.boons[id] || 0) < BOONS[id].max; });
+  return shuffled(pool, rng).slice(0, 3);
 }
 function applyBoon(st, id) {
   if (!BOONS[id]) return false;
   const cur = st.boons[id] || 0;
   if (cur >= BOONS[id].max) return false;
+  const before = activeSynergies(st.boons).map(function (s) { return s.id; });
   st.boons[id] = cur + 1;
+  discoverBoon(id);
+  for (const syn of activeSynergies(st.boons)) {
+    if (before.indexOf(syn.id) === -1) {
+      discoverSynergy(syn.id);
+      st.synergyToast = '✦ SYNERGY: ' + syn.name + ' ✦';
+      st.synergyToastT = 2.6;
+      if (typeof addFloat === 'function') addFloat(st, st.W / 2, st.H * 0.34, '✦ ' + syn.name + ' ✦', '#ffd319', 24);
+      if (typeof sfxPlay === 'function') sfxPlay('boon');
+    }
+  }
   return true;
 }
 </script>
@@ -859,7 +1002,10 @@ function damageEnemy(st, e, dmg, srcX, srcY, opts) {
   // lifesteal
   const ls = st.boons.lifesteal || 0;
   if (ls > 0) {
-    const heal = dmg * (0.04 + 0.04 * ls);
+    let heal = dmg * (0.04 + 0.04 * ls);
+    if (opts && opts.src === 'blade' && hasSynergy(st, 'sanguine-orbit')) heal *= 2;
+    if (opts && opts.src === 'frost' && hasSynergy(st, 'thawing-heart')) heal += 0.4;
+    if (opts && opts.bounced && hasSynergy(st, 'returning-tithe')) heal += 1;
     st.player.hp = Math.min(st.player.maxHp, st.player.hp + heal);
   }
   if (e.hp <= 0) killEnemy(st, e);
@@ -928,12 +1074,12 @@ function fireAutoAttack(st) {
   p.atkCd = p.atkRate;
   const a = angTo(p.x, p.y, target.x, target.y);
   p.angle = a;
-  const ric = st.boons.ricochet || 0;
+  const ric = (st.boons.ricochet || 0) + (hasSynergy(st, 'storm-circuit') ? 1 : 0);
   const crit = Math.random() < 0.10; // 10% crit, x2 damage (base numbers unchanged)
   st.bullets.push({
     x: p.x + Math.cos(a) * (p.r + 6), y: p.y + Math.sin(a) * (p.r + 6),
     vx: Math.cos(a) * p.projSpeed, vy: Math.sin(a) * p.projSpeed,
-    r: 5, dmg: crit ? p.dmg * 2 : p.dmg, bounces: ric, hitSet: [], life: 1.2, crit: crit
+    r: 5, dmg: crit ? p.dmg * 2 : p.dmg, bounces: ric, bounced: 0, hitSet: [], life: 1.2, crit: crit
   });
   // chain lightning: first hit also arcs (applied on impact in updateBullets)
 }
@@ -941,11 +1087,13 @@ function fireAutoAttack(st) {
 function chainLightning(st, fromE, dmg) {
   const lvl = st.boons.chain || 0;
   if (lvl <= 0) return;
-  const arcs = 1 + lvl; // extra targets
+  const arcs = 1 + lvl + (hasSynergy(st, 'shatterstorm') ? 1 : 0); // extra targets
+  const arcRange = hasSynergy(st, 'storm-circuit') ? 230 : 170;
+  const arcFactor = hasSynergy(st, 'shatterstorm') ? 0.65 : 0.5;
   let from = fromE;
   const hitAlready = [fromE];
   for (let i = 0; i < arcs; i++) {
-    let best = null, bestD = 170 * 170;
+    let best = null, bestD = arcRange * arcRange;
     const targets = st.boss ? st.enemies.concat([st.boss]) : st.enemies;
     for (const e of targets) {
       if (e.hp <= 0 || hitAlready.indexOf(e) !== -1) continue;
@@ -954,7 +1102,7 @@ function chainLightning(st, fromE, dmg) {
     }
     if (!best) break;
     hitAlready.push(best);
-    damageEnemy(st, best, dmg * 0.5, from.x, from.y);
+    damageEnemy(st, best, dmg * arcFactor, from.x, from.y);
     addFloat(st, best.x, best.y - best.r - 18, '⚡', '#7df9ff', 16);
     from = best;
   }
@@ -1078,7 +1226,7 @@ function update(st, dt, input) {
     p.fireT -= dt;
     if (p.fireT <= 0) {
       p.fireT = 0.12;
-      st.firePatches.push({ x: p.x, y: p.y, r: 26, life: 3, dps: 8 + 6 * fireLvl });
+      st.firePatches.push({ x: p.x, y: p.y, r: 26, life: 3, dps: (8 + 6 * fireLvl) * (hasSynergy(st, 'thawing-heart') ? 1.5 : 1) });
       if (st.firePatches.length > 40) st.firePatches.shift();
     }
   }
@@ -1091,14 +1239,14 @@ function update(st, dt, input) {
       e.fireCd = Math.max(0, e.fireCd - dt);
       if (e.fireCd <= 0 && dist2(f.x, f.y, e.x, e.y) < (f.r + e.r) * (f.r + e.r)) {
         e.fireCd = 0.5;
-        damageEnemy(st, e, f.dps * 0.5, f.x, f.y);
+        damageEnemy(st, e, f.dps * 0.5, f.x, f.y, { src: 'frost' });
       }
     }
     if (st.boss && st.boss.hp > 0) {
       st.boss.fireCd = Math.max(0, st.boss.fireCd - dt);
       if (st.boss.fireCd <= 0 && dist2(f.x, f.y, st.boss.x, st.boss.y) < (f.r + st.boss.r) * (f.r + st.boss.r)) {
         st.boss.fireCd = 0.5;
-        damageEnemy(st, st.boss, f.dps * 0.5, f.x, f.y);
+        damageEnemy(st, st.boss, f.dps * 0.5, f.x, f.y, { src: 'frost' });
       }
     }
   }
@@ -1107,17 +1255,19 @@ function update(st, dt, input) {
   const bladeLvl = st.boons.blades || 0;
   if (bladeLvl > 0) {
     st.bladeA = (st.bladeA || 0) + dt * 3.4;
-    const n = 1 + bladeLvl;
+    const halo = hasSynergy(st, 'glacial-halo');
+    const n = 1 + bladeLvl + (halo ? 1 : 0);
+    const orbitR = halo ? 78 : 66;
     for (let b = 0; b < n; b++) {
       const a = st.bladeA + (b * TAU) / n;
-      const bx = p.x + Math.cos(a) * 66, by = p.y + Math.sin(a) * 66;
+      const bx = p.x + Math.cos(a) * orbitR, by = p.y + Math.sin(a) * orbitR;
       const targets = st.boss ? st.enemies.concat([st.boss]) : st.enemies;
       for (const e of targets) {
         if (e.hp <= 0) continue;
         e.bladeCd = Math.max(0, e.bladeCd - dt);
         if (e.bladeCd <= 0 && dist2(bx, by, e.x, e.y) < (10 + e.r) * (10 + e.r)) {
           e.bladeCd = 0.35;
-          damageEnemy(st, e, 8 + 6 * bladeLvl, bx, by);
+          damageEnemy(st, e, (8 + 6 * bladeLvl) * (halo ? 1.4 : 1), bx, by, { src: 'blade' });
         }
       }
     }
@@ -1197,7 +1347,8 @@ function update(st, dt, input) {
         if (e.hp <= 0 || b.hitSet.indexOf(e) !== -1) continue;
         if (dist2(b.x, b.y, e.x, e.y) < (b.r + e.r) * (b.r + e.r)) {
           b.hitSet.push(e);
-          damageEnemy(st, e, b.dmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { crit: b.crit });
+          const hitDmg = b.dmg * ((b.bounced > 0 && hasSynergy(st, 'returning-tithe')) ? 1.35 : 1);
+          damageEnemy(st, e, hitDmg, b.x - b.vx * 0.05, b.y - b.vy * 0.05, { crit: b.crit, bounced: b.bounced > 0 });
           addShake(st, 0.06); // tiny nudge on a hit
           chainLightning(st, e, b.dmg);
           spawnBurst(st, b.x, b.y, '#00f0ff', 5, 200, 'spark');
@@ -1205,7 +1356,7 @@ function update(st, dt, input) {
           if (b.bounces > 0) {
             const nxt = nearestEnemy(st, e.x, e.y, 300);
             if (nxt && nxt !== e) {
-              b.bounces--;
+              b.bounces--; b.bounced = (b.bounced || 0) + 1;
               const na = angTo(b.x, b.y, nxt.x, nxt.y);
               b.vx = Math.cos(na) * p.projSpeed;
               b.vy = Math.sin(na) * p.projSpeed;
@@ -1286,6 +1437,7 @@ function update(st, dt, input) {
   st.clearFx = Math.max(0, (st.clearFx || 0) - dt);
   st.boonFx = Math.max(0, (st.boonFx || 0) - dt);
   st.comboPop = Math.max(0, (st.comboPop || 0) - dt);
+  st.synergyToastT = Math.max(0, (st.synergyToastT || 0) - dt);
 
   // ---- room flow ----
   if (!st.bossRoom && !st.roomCleared && st.enemies.length === 0) {
@@ -1687,12 +1839,14 @@ function draw(st, ctx) {
   // orbiting blades
   const bladeLvl = st.boons.blades || 0;
   if (bladeLvl > 0 && st.mode === 'playing') {
-    const n = 1 + bladeLvl;
+    const haloDraw = hasSynergy(st, 'glacial-halo');
+    const n = 1 + bladeLvl + (haloDraw ? 1 : 0);
+    const orbitDraw = haloDraw ? 78 : 66;
     const a0 = st.bladeA || 0;
     ctx.fillStyle = '#00f0ff';
     for (let b = 0; b < n; b++) {
       const a = a0 + (b * TAU) / n;
-      const bx = st.player.x + Math.cos(a) * 66, by = st.player.y + Math.sin(a) * 66;
+      const bx = st.player.x + Math.cos(a) * orbitDraw, by = st.player.y + Math.sin(a) * orbitDraw;
       ctx.save();
       ctx.translate(bx, by); ctx.rotate(a);
       drawPoly(ctx, 0, 0, 10, 3, 0);
@@ -1955,10 +2109,29 @@ function draw(st, ctx) {
     ctx.shadowBlur = 0;
     ctx.textAlign = 'left';
   }
+  // active synergies (row under combo/pips, clear of boss bar at y48-58)
+  const syns = activeSynergies(st.boons);
+  if (syns.length) {
+    ctx.font = '700 11px ' + GF;
+    ctx.fillStyle = '#ffd319';
+    ctx.shadowColor = '#ffd319'; ctx.shadowBlur = 6;
+    const synText = '✦ ' + syns.map(function (s2) { return s2.name; }).join('  ✦ ');
+    ctx.fillText(synText.length > 52 ? synText.slice(0, 52) + '…' : synText, 10, st.boss ? 74 : 60);
+    ctx.shadowBlur = 0;
+  }
+  if (st.synergyToastT > 0 && st.synergyToast) {
+    ctx.globalAlpha = clamp(st.synergyToastT, 0, 1);
+    ctx.font = '800 22px ' + GF;
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#ffd319'; ctx.shadowBlur = 16;
+    ctx.fillStyle = '#ffd319';
+    ctx.fillText(st.synergyToast, W / 2, H * 0.30);
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  }
   // banner (glowing)
   if (st.bannerT > 0 && st.banner) {
     ctx.globalAlpha = clamp(st.bannerT, 0, 1);
-    ctx.font = '800 26px ' + GF;
+    ctx.font = '800 ' + (st.banner.length > 20 ? 19 : 26) + 'px ' + GF;
     ctx.textAlign = 'center';
     ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 16;
     ctx.fillStyle = '#00f0ff';
@@ -1996,7 +2169,7 @@ const keys = {};
 function el(id) { return (typeof document !== 'undefined') ? document.getElementById(id) : null; }
 function show(id) { const n = el(id); if (n) n.classList.remove('hidden'); }
 function hide(id) { const n = el(id); if (n) n.classList.add('hidden'); }
-function hideAllOverlays() { ['menu', 'shop', 'boon', 'over'].forEach(hide); }
+function hideAllOverlays() { ['menu', 'shop', 'boon', 'over', 'journal'].forEach(hide); }
 
 function resize() {
   if (typeof window === 'undefined' || !canvas) return;
@@ -2014,6 +2187,8 @@ function refreshMenu() {
   const save = loadSave();
   const n = el('menu-best');
   if (n) n.innerHTML = 'Best depth: <b>' + (save.bestDepth ? 'Room ' + save.bestDepth : '—') + '</b> &nbsp;•&nbsp; Gold: <b>' + save.gold + '</b>';
+  const jb = el('btn-journal');
+  if (jb) { const js = journalStats(); jb.textContent = '📖 JOURNAL ' + js.found + '/' + js.total; }
   lkRefreshMenu();
 }
 function showMenu() {
@@ -2094,6 +2269,39 @@ function showShop() {
   show('shop');
 }
 
+function refreshJournal() {
+  const stats = journalStats(), j = stats.journal;
+  const c = el('journal-count');
+  if (c) c.textContent = 'Boons discovered: ' + stats.found + ' / ' + stats.total + ' (' + stats.pct + '%) · Synergies: ' + stats.synFound + ' / ' + stats.synTotal;
+  const bb = el('journal-boons');
+  if (bb) {
+    bb.innerHTML = '';
+    BOON_IDS.forEach(function (id) {
+      const found = !!j.boons[id];
+      const card = document.createElement('div');
+      card.className = 'j-card' + (found ? '' : ' locked');
+      card.innerHTML = found
+        ? '<h3>' + BOONS[id].icon + ' ' + BOONS[id].name + '</h3><p>' + BOONS[id].desc + '</p><p>Picked ' + j.boons[id] + '×</p>'
+        : '<h3>🔒 ???</h3><p>Undiscovered boon — clear a room and pick it to reveal it here.</p>';
+      bb.appendChild(card);
+    });
+  }
+  const sb = el('journal-synergies');
+  if (sb) {
+    sb.innerHTML = '';
+    SYNERGIES.forEach(function (syn) {
+      const found = !!j.synergies[syn.id];
+      const card = document.createElement('div');
+      card.className = 'j-card' + (found ? '' : ' locked');
+      card.innerHTML = found
+        ? '<h3>' + syn.icon + ' ' + syn.name + '</h3><p>' + BOONS[syn.pair[0]].name + ' + ' + BOONS[syn.pair[1]].name + ' — ' + syn.desc + '</p>'
+        : '<h3>🔒 ???</h3><p>' + BOONS[syn.pair[0]].icon + ' + ' + BOONS[syn.pair[1]].icon + ' — own both boons in one run to wake this synergy.</p>';
+      sb.appendChild(card);
+    });
+  }
+}
+function showJournal() { hideAllOverlays(); refreshJournal(); show('journal'); }
+
 function showBoonPick(st) {
   sfxSetMusicMode('calm'); // music ducks between rooms
   const picks = rollBoons(st, st.rng || undefined);
@@ -2109,8 +2317,12 @@ function showBoonPick(st) {
     const lvl = (st.boons[id] || 0) + 1;
     const card = document.createElement('div');
     card.className = 'boon-card';
+    const hints = synergyHints(st.boons, id);
+    let synHtml = '';
+    for (const syn of hints.completes) synHtml += '<div class="syn-line">✦ Completes ' + syn.name + ' — ' + syn.desc + '</div>';
+    for (const syn of hints.active) synHtml += '<div class="syn-line dim">✦ ' + syn.name + ' active</div>';
     card.innerHTML = '<h3><span class="ic">' + BOONS[id].icon + '</span>' + BOONS[id].name + '</h3><p>' + BOONS[id].desc + '</p><div class="lvl">' +
-      (lvl > 1 ? 'Upgrade to level ' + lvl : 'New boon') + '</div>';
+      (lvl > 1 ? 'Upgrade to level ' + lvl : 'New boon') + '</div>' + synHtml;
     card.addEventListener('click', function () {
       applyBoon(st, id);
       st.boonFx = 0.8;
@@ -2183,7 +2395,7 @@ function startRun(daily) {
   sfxSetMusicMode('play');
   const save = loadSave();
   hideAllOverlays();
-  state = newRun(save, W, H, (daily && LK) ? { daily: true, rng: LK.dailyRng() } : null);
+  state = newRun(save, W, H, (daily && LK) ? { daily: true, seed: LK.dailySeed(), rng: LK.dailyRng() } : { seed: (Math.floor(Math.random() * 4294967296) ^ Date.now()) >>> 0 });
   state.mode = 'playing';
   if (typeof Portal !== 'undefined') Portal.gameplay(true);
 }
@@ -2276,6 +2488,8 @@ function init() {
   wire('btn-retry', function () { startRun(!!(state && state.daily)); });
   wire('btn-revive', secondWind);
   wire('btn-shop', showShop);
+  wire('btn-journal', showJournal);
+  wire('btn-journal-back', showMenu);
   wire('btn-over-shop', showShop);
   wire('btn-shop-back', showMenu);
   wire('btn-over-menu', showMenu);
@@ -2322,6 +2536,10 @@ globalThis.NCD = {
   sfxSetMusicMode: sfxSetMusicMode, sfxGetMusicMode: sfxGetMusicMode, sfxAdPaused: sfxAdPaused, sfxGoldStep: sfxGoldStep,
   spawnBurst: spawnBurst, spawnShards: spawnShards, addRing: addRing, addRipple: addRipple,
   haptic: haptic, togglePause: togglePause, startRun: startRun, loopKit: LK,
+  SYNERGIES: SYNERGIES, activeSynergies: activeSynergies, hasSynergy: hasSynergy,
+  synergyHints: synergyHints, loadJournal: loadJournal, journalStats: journalStats,
+  discoverBoon: discoverBoon, ROOM_THEMES: ROOM_THEMES, makeRoomPlan: makeRoomPlan,
+  shuffled: shuffled, showJournal: showJournal, showBoonPick: showBoonPick,
   getState: function () { return state; }
 };
 </script>

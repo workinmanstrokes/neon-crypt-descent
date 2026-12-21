@@ -33,6 +33,12 @@ A high-end mobile roguelike for the Arcade — single self-contained `index.html
 - Arcade copy is live at the URL above.
 - Still needs Mike's on-phone playtest (60 FPS + feel on his S25 Ultra) — nothing here proves that.
 
+## AWS Amplify previews
+
+The repo is connected to AWS Amplify, which builds every push and pull request from `amplify.jsonc`. The game has nothing to compile, so the build just copies `index.html`, `portal.js`, `manifest.json` and `icon.svg` into `public/`, and only that folder goes live. If you add a file the page loads, add it to the `cp` line too.
+
+Test: `node tests/amplify-config-check.cjs` runs the same install and build in a scratch copy and checks the published folder.
+
 ## CrazyGames build
 
 `node tools/build-crazygames.mjs` writes `out/neon-crypt-descent-crazygames.zip` (index.html at the root, no service worker or manifest) for upload at developer.crazygames.com.

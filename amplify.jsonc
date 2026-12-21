@@ -1,0 +1,12 @@
+// AWS Amplify build settings. Amplify builds every push and pull request from this file.
+// The game is plain HTML with no package.json, so there is nothing to install or compile:
+// the build only copies the files the page loads into public/, and only that folder is published.
+// Leaving install/build out would fall back to the app's stored npm defaults, which fail without a package.json.
+{
+  "name": "neon-crypt-descent",
+  "deploy": {
+    "install": "true",
+    "build": "rm -rf public && mkdir public && cp index.html portal.js manifest.json icon.svg public/",
+    "output_directory": "public"
+  }
+}

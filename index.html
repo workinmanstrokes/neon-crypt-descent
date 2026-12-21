@@ -136,7 +136,7 @@ h2{letter-spacing:3px}
 
   <div id="journal" class="overlay hidden">
     <h2>BOON JOURNAL</h2>
-    <div class="stat-line" id="journal-count">Boons discovered: 0 / 5 (0%)</div>
+    <div class="stat-line" id="journal-count">Boons discovered: 0 / 13 (0%)</div>
     <div class="sub">Pick a boon in a run to discover it. Own both boons of a pair in one run to wake its synergy.</div>
     <div class="j-head">BOONS</div>
     <div class="boon-grid" id="journal-boons"></div>
@@ -377,9 +377,17 @@ const BOONS = {
   chain:    { name: 'Chain Lightning', icon: '⚡', desc: 'Your shots arc lightning to nearby enemies.', max: 3 },
   lifesteal:{ name: 'Lifesteal',     icon: '💚', desc: 'Heal a share of the damage you deal.', max: 3 },
   blades:   { name: 'Orbiting Blades', icon: '🌀', desc: 'Blades circle you, shredding anything they touch.', max: 3 },
-  ricochet: { name: 'Ricochet Shots', icon: '↪️', desc: 'Your projectiles bounce to another enemy after a hit.', max: 3 }
+  ricochet: { name: 'Ricochet Shots', icon: '↪️', desc: 'Your projectiles bounce to another enemy after a hit.', max: 3 },
+  split:    { name: 'Split Shot', icon: '🔱', desc: 'Fire extra side projectiles at 60% damage. +1 projectile per level.', max: 3 },
+  greed:    { name: 'Gilded Greed', icon: '🧲', desc: 'Gold is worth +25% per level and flies to you from much farther away.', max: 3 },
+  aegis:    { name: 'Aegis Shell', icon: '🛡️', desc: 'A shield charge blocks one hit completely. Charges refill over time, +1 charge per level.', max: 3 },
+  phase:    { name: 'Phase Boots', icon: '👢', desc: 'Move +8% faster per level; dodge-roll recharges 18% faster per level.', max: 3 },
+  volatile: { name: 'Volatile Core', icon: '💥', desc: 'Kills explode, damaging nearby enemies. Bigger, harder blasts per level.', max: 3 },
+  thorn:    { name: 'Thorn Nova', icon: '🌵', desc: 'When a hit lands on you, thorns burst outward and wound everything close.', max: 3 },
+  blood:    { name: 'Blood Pact', icon: '🩸', desc: 'Risk it: below half HP your shots deal +20% damage per level.', max: 3 },
+  heart:    { name: 'Second Heart', icon: '💖', desc: 'Cheat death once per run, reviving at 40% HP. Also mend 4 HP on every room clear.', max: 1 }
 };
-const BOON_IDS = ['fire', 'chain', 'lifesteal', 'blades', 'ricochet'];
+const BOON_IDS = ['fire', 'chain', 'lifesteal', 'blades', 'ricochet', 'split', 'greed', 'aegis', 'phase', 'volatile', 'thorn', 'blood', 'heart'];
 /* Synergy pairs: own BOTH boons in one run -> named bonus effect.
    Every effect below is wired into combat code (see hasSynergy uses). */
 const SYNERGIES = [
@@ -394,7 +402,23 @@ const SYNERGIES = [
   { id: 'thawing-heart', pair: ['lifesteal', 'fire'], name: 'Thawing Heart', icon: '🫀',
     desc: 'Frost Trail damage +50%, and every frost tick also heals you 0.4 HP.' },
   { id: 'returning-tithe', pair: ['ricochet', 'lifesteal'], name: 'Returning Tithe', icon: '🪙',
-    desc: 'Bounced hits deal +35% damage and heal you 1 HP.' }
+    desc: 'Bounced hits deal +35% damage and heal you 1 HP.' },
+  { id: 'prism-scatter', pair: ['split', 'ricochet'], name: 'Prism Scatter', icon: '🔷',
+    desc: 'Split side projectiles deal full damage instead of 60%.' },
+  { id: 'golden-tithe', pair: ['greed', 'lifesteal'], name: 'Golden Tithe', icon: '🏺',
+    desc: 'Every gold coin you collect also mends 0.5 HP.' },
+  { id: 'halo-ward', pair: ['aegis', 'blades'], name: 'Halo Ward', icon: '😇',
+    desc: 'Aegis charges refill twice as fast while your blades guard you.' },
+  { id: 'slipstream', pair: ['phase', 'fire'], name: 'Slipstream', icon: '🌬️',
+    desc: 'Frost Trail damage +60% while you keep moving at Phase speed.' },
+  { id: 'storm-bomb', pair: ['volatile', 'chain'], name: 'Storm Bomb', icon: '⛈️',
+    desc: 'Volatile explosions also arc Chain Lightning to a nearby enemy.' },
+  { id: 'crimson-pact', pair: ['blood', 'lifesteal'], name: 'Crimson Pact', icon: '🍷',
+    desc: 'Below half HP, Lifesteal heals double.' },
+  { id: 'undying-ward', pair: ['heart', 'aegis'], name: 'Undying Ward', icon: '♾️',
+    desc: 'Second Heart revival also restores full Aegis charges and clears enemy shots.' },
+  { id: 'briar-orbit', pair: ['thorn', 'blades'], name: 'Briar Orbit', icon: '🥀',
+    desc: 'Thorn Nova reaches 40% farther and hits 50% harder.' }
 ];
 function activeSynergies(boons) {
   boons = boons || {};
@@ -694,7 +718,8 @@ function newRun(save, W, H, opts) {
     // UX pass state: player ribbon trail, explosion ripples, clear zoom pulse
     trail: [], ripples: [], zoomPulse: 0,
     daily: !!opts.daily, rng: null, runSeed: 0, roomPlan: null, roomTheme: null,
-    synergyToast: '', synergyToastT: 0, loopRecorded: false
+    synergyToast: '', synergyToastT: 0, loopRecorded: false,
+    shield: 0, shieldT: 2, thornCd: 0, heartUsed: false
   };
   // ambient drifting embers (background life, purely visual)
   const EMBER_COLORS = ['#00f0ff', '#ff2bd6', '#ffd319', '#a6ff00'];
@@ -889,6 +914,7 @@ function applyBoon(st, id) {
   if (cur >= BOONS[id].max) return false;
   const before = activeSynergies(st.boons).map(function (s) { return s.id; });
   st.boons[id] = cur + 1;
+  if (id === 'aegis') st.shield = Math.min(cur + 1, (st.shield || 0) + 1);
   discoverBoon(id);
   for (const syn of activeSynergies(st.boons)) {
     if (before.indexOf(syn.id) === -1) {
@@ -1006,12 +1032,13 @@ function damageEnemy(st, e, dmg, srcX, srcY, opts) {
     if (opts && opts.src === 'blade' && hasSynergy(st, 'sanguine-orbit')) heal *= 2;
     if (opts && opts.src === 'frost' && hasSynergy(st, 'thawing-heart')) heal += 0.4;
     if (opts && opts.bounced && hasSynergy(st, 'returning-tithe')) heal += 1;
+    if (hasSynergy(st, 'crimson-pact') && st.player.hp < st.player.maxHp * 0.5) heal *= 2;
     st.player.hp = Math.min(st.player.maxHp, st.player.hp + heal);
   }
-  if (e.hp <= 0) killEnemy(st, e);
+  if (e.hp <= 0) killEnemy(st, e, opts);
 }
 
-function killEnemy(st, e) {
+function killEnemy(st, e, opts) {
   st.kills++;
   addParts(st, e.x, e.y, e.color, e.elite ? 26 : 12, 260);
   spawnBurst(st, e.x, e.y, '#ffffff', e.elite ? 8 : 4, 320, 'spark');
@@ -1035,6 +1062,18 @@ function killEnemy(st, e) {
       st.enemies.push(m);
     }
   }
+  const volLvl = st.boons.volatile || 0;
+  if (volLvl > 0 && e.type !== 'boss' && !(opts && opts.src === 'volatile')) {
+    const vR = 70 + 15 * volLvl, vDmg = 10 + 8 * volLvl;
+    addRing(st, e.x, e.y, '#ff9f1c', 12, vR, 0.4);
+    spawnBurst(st, e.x, e.y, '#ff9f1c', 10, 260, 'spark');
+    const vTargets = st.boss ? st.enemies.concat([st.boss]) : st.enemies.slice();
+    for (const t of vTargets) {
+      if (t === e || t.hp <= 0) continue;
+      if (dist2(e.x, e.y, t.x, t.y) < (vR + t.r) * (vR + t.r)) damageEnemy(st, t, vDmg, e.x, e.y, { src: 'volatile' });
+    }
+    if (hasSynergy(st, 'storm-bomb')) chainLightning(st, e, vDmg);
+  }
   if (e.type === 'boss') {
     st.boss = null;
     st.hitStop = Math.max(st.hitStop || 0, 0.12); // boss kill freeze
@@ -1048,7 +1087,28 @@ function killEnemy(st, e) {
 function playerHit(st, dmg) {
   const p = st.player;
   if (p.iframes > 0 || p.rollT > 0 || st.mode !== 'playing') return;
+  if ((st.shield || 0) > 0) {
+    st.shield--;
+    p.iframes = 0.6;
+    addFloat(st, p.x, p.y - 26, '🛡️ BLOCKED', '#7df9ff', 17);
+    addRing(st, p.x, p.y, '#7df9ff', 10, 64, 0.4);
+    haptic(20);
+    return;
+  }
   p.hp -= dmg;
+  const thornLvl = st.boons.thorn || 0;
+  if (thornLvl > 0 && (st.thornCd || 0) <= 0 && p.hp > 0) {
+    st.thornCd = 1.0;
+    const briar = hasSynergy(st, 'briar-orbit');
+    const tR = (86 + 14 * thornLvl) * (briar ? 1.4 : 1);
+    const tDmg = (12 + 8 * thornLvl) * (briar ? 1.5 : 1);
+    addRing(st, p.x, p.y, '#a6ff00', 12, tR, 0.4);
+    const tTargets = st.boss ? st.enemies.concat([st.boss]) : st.enemies.slice();
+    for (const t of tTargets) {
+      if (t.hp <= 0) continue;
+      if (dist2(p.x, p.y, t.x, t.y) < (tR + t.r) * (tR + t.r)) damageEnemy(st, t, tDmg, p.x, p.y, { src: 'thorn' });
+    }
+  }
   p.flash = 0.15;
   p.iframes = 0.6;
   st.combo = 0;
@@ -1061,6 +1121,17 @@ function playerHit(st, dmg) {
   addParts(st, p.x, p.y, '#ff2e4d', 10, 220);
   addFloat(st, p.x, p.y - 24, '-' + dmg, '#ff2e4d', 18);
   if (p.hp <= 0) {
+    if ((st.boons.heart || 0) > 0 && !st.heartUsed) {
+      st.heartUsed = true;
+      p.hp = Math.ceil(p.maxHp * 0.4);
+      p.iframes = 2;
+      st.ebullets = [];
+      if (hasSynergy(st, 'undying-ward')) st.shield = st.boons.aegis || 0;
+      addFloat(st, p.x, p.y - 34, '💖 SECOND HEART', '#ff2bd6', 22);
+      addRing(st, p.x, p.y, '#ff2bd6', 14, 150, 0.7);
+      addShake(st, 0.5);
+      return;
+    }
     p.hp = 0;
     dieRun(st);
   }
@@ -1076,11 +1147,23 @@ function fireAutoAttack(st) {
   p.angle = a;
   const ric = (st.boons.ricochet || 0) + (hasSynergy(st, 'storm-circuit') ? 1 : 0);
   const crit = Math.random() < 0.10; // 10% crit, x2 damage (base numbers unchanged)
-  st.bullets.push({
-    x: p.x + Math.cos(a) * (p.r + 6), y: p.y + Math.sin(a) * (p.r + 6),
-    vx: Math.cos(a) * p.projSpeed, vy: Math.sin(a) * p.projSpeed,
-    r: 5, dmg: crit ? p.dmg * 2 : p.dmg, bounces: ric, bounced: 0, hitSet: [], life: 1.2, crit: crit
-  });
+  const bloodLvl = st.boons.blood || 0;
+  const bloodMult = (bloodLvl > 0 && p.hp < p.maxHp * 0.5) ? 1 + 0.2 * bloodLvl : 1;
+  const baseDmg = (crit ? p.dmg * 2 : p.dmg) * bloodMult;
+  const splitLvl = st.boons.split || 0;
+  const sideFactor = hasSynergy(st, 'prism-scatter') ? 1 : 0.6;
+  const shots = [{ ang: a, dmg: baseDmg }];
+  for (let i = 1; i <= splitLvl; i++) {
+    const off = 0.16 * Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1);
+    shots.push({ ang: a + off, dmg: baseDmg * sideFactor });
+  }
+  for (const sh of shots) {
+    st.bullets.push({
+      x: p.x + Math.cos(sh.ang) * (p.r + 6), y: p.y + Math.sin(sh.ang) * (p.r + 6),
+      vx: Math.cos(sh.ang) * p.projSpeed, vy: Math.sin(sh.ang) * p.projSpeed,
+      r: 5, dmg: sh.dmg, bounces: ric, bounced: 0, hitSet: [], life: 1.2, crit: crit
+    });
+  }
   // chain lightning: first hit also arcs (applied on impact in updateBullets)
 }
 
@@ -1194,8 +1277,8 @@ function update(st, dt, input) {
   // ---- player movement / dodge roll ----
   if (input && input.roll && p.rollCd <= 0 && p.rollT <= 0) {
     p.rollT = 0.28;
-    p.rollCd = 1.1;
-    p.iframes = Math.max(p.iframes, 0.35);
+    p.rollCd = 1.1 * Math.pow(0.82, st.boons.phase || 0);
+    p.iframes = Math.max(p.iframes, 0.35 + 0.05 * (st.boons.phase || 0));
     p.rollDir = (input.mx || input.my) ? Math.atan2(input.my, input.mx) : p.angle;
   }
   if (p.rollT > 0) {
@@ -1207,8 +1290,9 @@ function update(st, dt, input) {
     const mag = Math.min(1, Math.hypot(input.mx, input.my));
     const a = Math.atan2(input.my, input.mx);
     p.angle = a;
-    p.x += Math.cos(a) * p.speed * mag * dt;
-    p.y += Math.sin(a) * p.speed * mag * dt;
+    const spd = p.speed * (1 + 0.08 * (st.boons.phase || 0));
+    p.x += Math.cos(a) * spd * mag * dt;
+    p.y += Math.sin(a) * spd * mag * dt;
     p.moving = true;
   } else {
     p.moving = false;
@@ -1219,6 +1303,16 @@ function update(st, dt, input) {
   p.flash = Math.max(0, p.flash - dt);
   p.atkCd -= dt;
   if (p.atkCd <= 0) fireAutoAttack(st);
+  st.thornCd = Math.max(0, (st.thornCd || 0) - dt);
+  const aegisLvl = st.boons.aegis || 0;
+  if (aegisLvl > 0 && (st.shield || 0) < aegisLvl) {
+    st.shieldT -= dt;
+    if (st.shieldT <= 0) {
+      st.shield++;
+      st.shieldT = (hasSynergy(st, 'halo-ward') ? 5 : 10);
+      addFloat(st, p.x, p.y - 28, '🛡️', '#7df9ff', 16);
+    }
+  }
 
   // ---- fire trail ----
   const fireLvl = st.boons.fire || 0;
@@ -1226,7 +1320,7 @@ function update(st, dt, input) {
     p.fireT -= dt;
     if (p.fireT <= 0) {
       p.fireT = 0.12;
-      st.firePatches.push({ x: p.x, y: p.y, r: 26, life: 3, dps: (8 + 6 * fireLvl) * (hasSynergy(st, 'thawing-heart') ? 1.5 : 1) });
+      st.firePatches.push({ x: p.x, y: p.y, r: 26, life: 3, dps: (8 + 6 * fireLvl) * (hasSynergy(st, 'thawing-heart') ? 1.5 : 1) * (hasSynergy(st, 'slipstream') ? 1.6 : 1) });
       if (st.firePatches.length > 40) st.firePatches.shift();
     }
   }
@@ -1389,14 +1483,15 @@ function update(st, dt, input) {
     g.x += g.vx * dt; g.y += g.vy * dt;
     g.vx *= 0.92; g.vy *= 0.92;
     const d = Math.hypot(p.x - g.x, p.y - g.y);
-    if (d < 110) {
+    if (d < 110 + 80 * (st.boons.greed || 0)) {
       const pull = 560 * dt;
       g.x += ((p.x - g.x) / (d || 1)) * pull;
       g.y += ((p.y - g.y) / (d || 1)) * pull;
     }
     if (d < 26) {
-      const val = Math.round(g.val * goldMult(st));
+      const val = Math.round(g.val * goldMult(st) * (1 + 0.25 * (st.boons.greed || 0)));
       st.goldEarned += val;
+      if (hasSynergy(st, 'golden-tithe')) p.hp = Math.min(p.maxHp, p.hp + 0.5);
       addFloat(st, g.x, g.y - 10, '+' + val, '#ffd319', 14);
       spawnBurst(st, g.x, g.y, '#ffd319', 4, 120, 'spark');
       sfxPlay('gold'); // pentatonic chime climbs with consecutive pickups
@@ -1442,6 +1537,7 @@ function update(st, dt, input) {
   // ---- room flow ----
   if (!st.bossRoom && !st.roomCleared && st.enemies.length === 0) {
     st.roomCleared = true;
+    if ((st.boons.heart || 0) > 0) p.hp = Math.min(p.maxHp, p.hp + 4);
     st.clearT = 1.4; // a beat to breathe before the boon pick appears
     st.clearFx = 1.8; // transition flourish (outlasts the beat)
     st.banner = 'ROOM CLEAR';
@@ -2118,6 +2214,17 @@ function draw(st, ctx) {
     const synText = '✦ ' + syns.map(function (s2) { return s2.name; }).join('  ✦ ');
     ctx.fillText(synText.length > 52 ? synText.slice(0, 52) + '…' : synText, 10, st.boss ? 74 : 60);
     ctx.shadowBlur = 0;
+  }
+  // shield / second-heart indicators (right side, under pips)
+  const hudIcons = [];
+  if ((st.boons.aegis || 0) > 0) hudIcons.push('🛡️×' + (st.shield || 0));
+  if ((st.boons.heart || 0) > 0 && !st.heartUsed) hudIcons.push('💖');
+  if (hudIcons.length) {
+    ctx.font = '700 13px ' + GF;
+    ctx.fillStyle = '#7df9ff';
+    ctx.textAlign = 'right';
+    ctx.fillText(hudIcons.join('  '), W - 10, st.boss ? 74 : 60);
+    ctx.textAlign = 'left';
   }
   if (st.synergyToastT > 0 && st.synergyToast) {
     ctx.globalAlpha = clamp(st.synergyToastT, 0, 1);

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- user-scalable=no is deliberate: pinch-zoom would fight drag-to-move/tap-to-roll gameplay and break phone fit. Text screens use >=12px type and high contrast to compensate. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#04050d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,9 +25,9 @@ h2{font-size:24px;letter-spacing:2px;color:#ffd319;text-shadow:0 0 14px rgba(255
 .sub{color:#8fd8ff;font-size:14px;line-height:1.5;max-width:340px}
 .stat-line{font-size:15px;color:#a6ff00}
 .stat-line b{color:#fff}
-.btn{display:block;width:min(320px,86vw);min-height:54px;padding:12px 18px;font-size:18px;font-weight:700;letter-spacing:1px;color:#04121a;background:linear-gradient(180deg,#00f0ff,#0090c0);border:2px solid #00f0ff;border-radius:12px;box-shadow:0 0 16px rgba(0,240,255,.55);cursor:pointer}
+.btn{display:block;width:min(320px,86vw);min-height:54px;padding:12px 18px;font-size:18px;font-weight:700;letter-spacing:0.02em;color:#04121a;background:linear-gradient(180deg,#00f0ff,#0090c0);border:2px solid #00f0ff;border-radius:12px;box-shadow:0 0 16px rgba(0,240,255,.55);cursor:pointer}
 .btn:active{transform:scale(.97)}
-.btn.mag{background:linear-gradient(180deg,#ff2bd6,#a200ff);border-color:#ff2bd6;color:#fff;box-shadow:0 0 16px rgba(255,43,214,.55)}
+.btn.mag{background:linear-gradient(180deg,#c400a5,#7a00c2);border-color:#ff2bd6;color:#fff;/* white on #c400a5 = 5.4:1, on #7a00c2 = 8.1:1 (AA) */box-shadow:0 0 16px rgba(255,43,214,.55)}
 .btn.ghost{background:transparent;color:#00f0ff;border-color:#00f0ff;box-shadow:none}
 .btn:disabled{opacity:.4}
 .btn.small{min-height:44px;font-size:15px;width:min(280px,80vw)}
@@ -36,7 +37,8 @@ h2{font-size:24px;letter-spacing:2px;color:#ffd319;text-shadow:0 0 14px rgba(255
 .shop-row .rowbtn{margin-top:8px;width:100%}
 .pips{letter-spacing:3px;color:#ffd319;font-size:14px}
 .boon-grid{display:flex;flex-direction:column;gap:12px;width:min(360px,92vw)}
-.boon-card{background:rgba(123,47,255,.12);border:2px solid #7b2fff;border-radius:14px;padding:14px;text-align:left;cursor:pointer}
+.boon-card{display:block;width:100%;font:inherit;color:inherit;background:rgba(123,47,255,.12);border:2px solid #7b2fff;border-radius:14px;padding:14px;text-align:left;cursor:pointer}
+.boon-card:focus-visible,.btn:focus-visible,.mute-btn:focus-visible{outline:3px solid #ffd319;outline-offset:2px}
 .boon-card:active{transform:scale(.98);border-color:#00f0ff}
 .boon-card h3{font-size:18px;color:#ffd319;margin-bottom:4px}
 .boon-card p{font-size:13px;color:#c9ecff;line-height:1.45}
@@ -78,19 +80,27 @@ h1{animation:titleGlow 2.6s ease-in-out infinite}
 #journal h2{font-size:22px}
 .j-card{width:min(360px,92vw);min-height:44px;background:rgba(123,47,255,.12);border:1.5px solid rgba(123,47,255,.65);border-radius:12px;padding:10px 12px;text-align:left}
 .j-card h3{font-size:15px;color:#ffd319;margin-bottom:2px}
-.j-card p{font-size:12.5px;color:#c9ecff;line-height:1.4}
-.j-card.locked{opacity:.55;border-style:dashed}
+.j-card p{font-size:13px;color:#c9ecff;line-height:1.4}
+.j-card.locked{opacity:.75;border-style:dashed}
 .j-card.locked h3{color:#7d93a8}
 .j-head{width:min(360px,92vw);text-align:left;color:#00f0ff;font-size:13px;letter-spacing:2px;margin-top:6px}
 #pause .btn{margin-top:2px}
 h2{letter-spacing:3px}
+#your-boons{width:min(360px,92vw);font-size:13px;color:#8fd8ff;line-height:1.5}
+#your-boons b{color:#ffd319}
+.btn svg,.mute-btn svg{vertical-align:-3px;margin-right:6px}
+.mute-btn svg{margin-right:0}
+@media (prefers-reduced-motion: reduce){
+  .overlay,h1,.btn,.btn.mag,.orb{animation:none!important}
+  .boon-card{animation-duration:.01s}
+}
 </style>
 </head>
 <body>
 <div id="wrap">
   <canvas id="game"></canvas>
-  <button id="btn-mute" class="mute-btn" title="Toggle sound">🔊</button>
-  <button id="btn-pause" class="mute-btn pause-btn" title="Pause">⏸</button>
+  <button id="btn-mute" class="mute-btn" title="Toggle sound" aria-label="Toggle sound"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00f0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="#00f0ff"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+  <button id="btn-pause" class="mute-btn pause-btn hidden" title="Pause" aria-label="Pause game"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00f0ff" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
 
   <div id="pause" class="overlay hidden">
     <h2>PAUSED</h2>
@@ -104,12 +114,12 @@ h2{letter-spacing:3px}
   <div id="menu" class="overlay">
     <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
     <h1>NEON CRYPT<br><span class="mag">DESCENT</span></h1>
-    <div class="sub">10 rooms. One boss. Drag to move, auto-attack does the shooting, tap to dodge-roll. Clear a room, pick a boon, go deeper. Rooms shuffle every run — pair boons to wake synergies.</div>
+    <div class="sub">10 rooms. One boss. Clear a room, pick a boon, go deeper. Rooms shuffle every run — pair boons to wake synergies.</div>
     <div class="stat-line" id="menu-best">Best depth: — &nbsp;•&nbsp; Gold: <b>0</b></div>
     <button class="btn" id="btn-start">ENTER THE CRYPT</button>
-    <button class="btn" id="btn-daily">📅 DAILY DESCENT — same crypt for everyone today</button>
+    <button class="btn ghost" id="btn-daily" aria-label="Daily Descent — same crypt for everyone today"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>DAILY DESCENT</button>
     <div id="loopkit-menu"></div>
-    <div class="menu-row"><button class="btn mag" id="btn-shop">ARMORY</button><button class="btn ghost" id="btn-journal">📖 BOON JOURNAL</button></div>
+    <div class="menu-row"><button class="btn mag" id="btn-shop">ARMORY</button><button class="btn ghost" id="btn-journal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>BOON JOURNAL</button></div>
     <div class="hint">Drag anywhere to move &nbsp;•&nbsp; Tap (quick, no drag) to dodge-roll — brief invincibility<br>Attacks fire on their own at the nearest enemy. Elites every 3rd room.</div>
   </div>
 
@@ -147,6 +157,7 @@ h2{letter-spacing:3px}
 
   <div id="boon" class="overlay hidden">
     <h2>ROOM CLEAR — CHOOSE A BOON</h2>
+    <div id="your-boons"></div>
     <div class="boon-grid" id="boon-cards"></div>
   </div>
 
@@ -156,8 +167,8 @@ h2{letter-spacing:3px}
     <div class="stats-grid" id="over-stats"></div>
     <div class="gold-line" id="over-gold"></div>
     <div class="gold-line" id="loopkit-over"></div>
-    <button class="btn mag hidden" id="btn-revive">SECOND WIND (AD)</button>
     <button class="btn" id="btn-retry">RUN IT BACK</button>
+    <button class="btn mag small hidden" id="btn-revive">SECOND WIND — watch ad, revive at half HP</button>
     <button class="btn mag" id="btn-over-shop">ARMORY</button>
     <button class="btn ghost" id="btn-over-menu">MENU</button>
   </div>
@@ -2121,6 +2132,14 @@ function draw(st, ctx) {
   ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 6;
   ctx.fillText(Math.ceil(p.hp) + ' / ' + p.maxHp, 14, 22);
   ctx.shadowBlur = 0;
+  if (p.hp / p.maxHp <= 0.35) { // shape+text cue, not color alone
+    ctx.fillStyle = '#ff2e4d';
+    ctx.beginPath(); ctx.moveTo(14 + hpW + 6, 12); ctx.lineTo(14 + hpW + 14, 25); ctx.lineTo(14 + hpW - 2, 25); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '800 9px ' + GF; ctx.textAlign = 'center';
+    ctx.fillText('!', 14 + hpW + 6, 23); ctx.textAlign = 'left';
+    ctx.fillStyle = '#ff8fa3'; ctx.font = '700 12px ' + GF;
+    ctx.fillText('LOW', 14 + hpW + 18, 22);
+  }
   // gold (top right, gold glow)
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffd319';
@@ -2198,7 +2217,7 @@ function draw(st, ctx) {
       ctx.beginPath(); ctx.moveTo(20 + bw * f, 46); ctx.lineTo(20 + bw * f, 60); ctx.stroke();
     }
     ctx.fillStyle = '#ffd7f6';
-    ctx.font = '700 11px ' + GF;
+    ctx.font = '700 12px ' + GF;
     ctx.textAlign = 'center';
     ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 8;
     ctx.fillText('NEON WARDEN — PHASE ' + st.boss.phase, W / 2, 44);
@@ -2208,7 +2227,7 @@ function draw(st, ctx) {
   // active synergies (row under combo/pips, clear of boss bar at y48-58)
   const syns = activeSynergies(st.boons);
   if (syns.length) {
-    ctx.font = '700 11px ' + GF;
+    ctx.font = '700 12px ' + GF;
     ctx.fillStyle = '#ffd319';
     ctx.shadowColor = '#ffd319'; ctx.shadowBlur = 6;
     const synText = '✦ ' + syns.map(function (s2) { return s2.name; }).join('  ✦ ');
@@ -2273,6 +2292,8 @@ let rollQueued = false;
 let pointerId = null, pStartX = 0, pStartY = 0, pStartT = 0, pMoved = false;
 const keys = {};
 
+const MUTE_ON_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00f0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="#00f0ff"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const MUTE_OFF_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00f0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="#00f0ff"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
 function el(id) { return (typeof document !== 'undefined') ? document.getElementById(id) : null; }
 function show(id) { const n = el(id); if (n) n.classList.remove('hidden'); }
 function hide(id) { const n = el(id); if (n) n.classList.add('hidden'); }
@@ -2295,10 +2316,12 @@ function refreshMenu() {
   const n = el('menu-best');
   if (n) n.innerHTML = 'Best depth: <b>' + (save.bestDepth ? 'Room ' + save.bestDepth : '—') + '</b> &nbsp;•&nbsp; Gold: <b>' + save.gold + '</b>';
   const jb = el('btn-journal');
-  if (jb) { const js = journalStats(); jb.textContent = '📖 JOURNAL ' + js.found + '/' + js.total; }
+  if (jb) { const js = journalStats(); jb.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>JOURNAL ' + js.found + '/' + js.total; }
   lkRefreshMenu();
 }
+function setPauseVisible(v) { const b = el('btn-pause'); if (b) b.classList.toggle('hidden', !v); }
 function showMenu() {
+  setPauseVisible(false);
   if (state) state.mode = 'menu';
   if (typeof Portal !== 'undefined') Portal.gameplay(false);
   sfxSetMusicMode('calm');
@@ -2353,8 +2376,10 @@ function refreshShop() {
     BOON_IDS.forEach(function (id) {
       const owned = save.ownedBoons.indexOf(id) !== -1;
       const sel = save.startBoon === id;
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = 'boon-card';
+      card.setAttribute('aria-label', BOONS[id].name + '. ' + BOONS[id].desc);
       card.innerHTML = '<h3><span class="ic">' + BOONS[id].icon + '</span>' + BOONS[id].name + (sel ? ' ★ START' : '') + '</h3><p>' + BOONS[id].desc + '</p><div class="lvl">' +
         (owned ? (sel ? 'Starting boon — tap to clear' : 'Owned — tap to start with this') : 'Not owned — 100 gold to unlock') + '</div>';
       card.addEventListener('click', function () {
@@ -2389,7 +2414,7 @@ function refreshJournal() {
       card.className = 'j-card' + (found ? '' : ' locked');
       card.innerHTML = found
         ? '<h3>' + BOONS[id].icon + ' ' + BOONS[id].name + '</h3><p>' + BOONS[id].desc + '</p><p>Picked ' + j.boons[id] + '×</p>'
-        : '<h3>🔒 ???</h3><p>Undiscovered boon — clear a room and pick it to reveal it here.</p>';
+        : '<h3>🔒 Undiscovered</h3><p>Undiscovered boon — clear a room and pick it to reveal it here.</p>';
       bb.appendChild(card);
     });
   }
@@ -2402,7 +2427,7 @@ function refreshJournal() {
       card.className = 'j-card' + (found ? '' : ' locked');
       card.innerHTML = found
         ? '<h3>' + syn.icon + ' ' + syn.name + '</h3><p>' + BOONS[syn.pair[0]].name + ' + ' + BOONS[syn.pair[1]].name + ' — ' + syn.desc + '</p>'
-        : '<h3>🔒 ???</h3><p>' + BOONS[syn.pair[0]].icon + ' + ' + BOONS[syn.pair[1]].icon + ' — own both boons in one run to wake this synergy.</p>';
+        : '<h3>🔒 Undiscovered synergy</h3><p>' + BOONS[syn.pair[0]].icon + ' + ' + BOONS[syn.pair[1]].icon + ' — own both boons in one run to wake this synergy.</p>';
       sb.appendChild(card);
     });
   }
@@ -2420,10 +2445,19 @@ function showBoonPick(st) {
     return;
   }
   box.innerHTML = '';
+  const yb = el('your-boons');
+  if (yb) {
+    const owned = BOON_IDS.filter(function (bid) { return (st.boons[bid] || 0) > 0; });
+    yb.innerHTML = owned.length
+      ? 'Your boons: ' + owned.map(function (bid) { return '<b>' + BOONS[bid].icon + ' ' + BOONS[bid].name + (st.boons[bid] > 1 ? ' Lv' + st.boons[bid] : '') + '</b>'; }).join(' · ')
+      : 'Your boons: none yet — this is your first pick.';
+  }
   picks.forEach(function (id) {
     const lvl = (st.boons[id] || 0) + 1;
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'boon-card';
+    card.setAttribute('aria-label', BOONS[id].name + '. ' + BOONS[id].desc + (lvl > 1 ? ' Upgrade to level ' + lvl + '.' : ' New boon.'));
     const hints = synergyHints(st.boons, id);
     let synHtml = '';
     for (const syn of hints.completes) synHtml += '<div class="syn-line">✦ Completes ' + syn.name + ' — ' + syn.desc + '</div>';
@@ -2473,6 +2507,7 @@ function showOver(st, won) {
   }
   const g = el('over-gold');
   if (g) g.textContent = 'Banked gold: ' + loadSave().gold + '  •  Best depth: Room ' + loadSave().bestDepth;
+  setPauseVisible(false);
   const rv = el('btn-revive');
   if (rv) { rv.disabled = false; rv.classList.toggle('hidden', !(!won && !st.revived && typeof Portal !== 'undefined' && Portal.available())); }
   if (typeof Portal !== 'undefined') Portal.gameplay(false);
@@ -2493,7 +2528,7 @@ function secondWind() {
     }
     const p = st.player;
     st.revived = true; st.loopRecorded = false; p.hp = Math.ceil(p.maxHp / 2); p.iframes = 2; st.mode = 'playing';
-    hideAllOverlays(); sfxSetMusicMode('play'); Portal.gameplay(true);
+    hideAllOverlays(); setPauseVisible(true); sfxSetMusicMode('play'); Portal.gameplay(true);
   });
 }
 
@@ -2504,6 +2539,7 @@ function startRun(daily) {
   hideAllOverlays();
   state = newRun(save, W, H, (daily && LK) ? { daily: true, seed: LK.dailySeed(), rng: LK.dailyRng() } : { seed: (Math.floor(Math.random() * 4294967296) ^ Date.now()) >>> 0 });
   state.mode = 'playing';
+  setPauseVisible(true);
   if (typeof Portal !== 'undefined') Portal.gameplay(true);
 }
 
@@ -2609,16 +2645,16 @@ function init() {
     sfxToggleMute();
     refreshPauseMute();
     const mb = el('btn-mute');
-    if (mb) mb.textContent = sfxIsMuted() ? '🔇' : '🔊';
+    if (mb) mb.innerHTML = sfxIsMuted() ? MUTE_OFF_SVG : MUTE_ON_SVG;
   });
   wire('btn-buy-hp', function () { const s = loadSave(); if (buyUpgrade(s, 'hp')) refreshShop(); });
   wire('btn-buy-dmg', function () { const s = loadSave(); if (buyUpgrade(s, 'dmg')) refreshShop(); });
   const mb = el('btn-mute');
   if (mb) {
-    mb.textContent = sfxIsMuted() ? '🔇' : '🔊';
+    mb.innerHTML = sfxIsMuted() ? MUTE_OFF_SVG : MUTE_ON_SVG;
     mb.addEventListener('click', function () {
       sfxInit();
-      mb.textContent = sfxToggleMute() ? '🔇' : '🔊';
+      mb.innerHTML = sfxToggleMute() ? MUTE_OFF_SVG : MUTE_ON_SVG;
     });
   }
   showMenu();

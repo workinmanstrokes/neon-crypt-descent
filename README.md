@@ -17,14 +17,22 @@ A high-end mobile roguelike for the Arcade — single self-contained `index.html
 
 ## Tech
 
-- Pure HTML5 canvas, portrait-first, DPR capped at 2, `shadowBlur` used only on the player and a few HUD texts for 60 FPS.
-- No libraries, no network, no assets — everything inline.
-- Polish pass 2026-12-03 (hand-written, grok-bot/Ollama still down): layered neon glow via multi-pass strokes (no per-entity shadowBlur), pulsing grid + drifting glow orbs + 36 ambient embers + cached vignette, glow-core enemy silhouettes with pulsing elite auras, room-clear/boon-pick ring flourishes, hit-stop micro-freezes, impact-scaled shake, damage vignette, combo milestone popups (x10/x25/x50), lerped camera drift, synthesized WebAudio SFX (hit/gold/boon/warn/death/clear/phase) with a mute toggle. Particles hard-capped at 260 with oldest-eviction. No gameplay numbers changed.
-- No libraries, no network, no assets — everything inline.
+- Pure HTML5 canvas, portrait-first, no libraries, no network, no audio or image files: everything is drawn and synthesized inline.
+- **Premium polish pass (2027-01):** presentation only; the rules, numbers and balance are unchanged except for the arena fix noted below.
+  - *Look:* each room gets a baked offscreen floor (tiles, cracks, ritual circle, lit back wall, extruded rune monoliths) with its own colour grade. Visual randomness uses its own seeded generator and never touches the gameplay rng, so daily runs stay deterministic. Additive glow-sprite bloom replaces per-entity `shadowBlur`. There are also parallax embers, light pools, drop shadows, a themed vignette, a low-HP heartbeat and fade transitions between rooms.
+  - *Feel:* velocity-smoothed movement (~33 ms to full speed), roll momentum and afterimages, squash and stretch, muzzle flash, enemy hit-kick and sparks, trauma-based screen shake, a death beat and a boss-death slow-mo before the results screen, and a roll-ready ping.
+  - *HUD:* HP bar with a trailing damage ghost, gold chip, a room track with a boss marker, combo meter, the boss bar at the bottom, synergy list, and a virtual thumbstick. The HUD no longer sits under the pause and mute buttons. Entities can no longer walk under the HUD: the arena top moved to 64 px plus the safe-area inset.
+  - *UI:* restyled menu, boon, pause, results, armory and journal screens, plus a new **Settings** screen: graphics Auto/High/Low, shake Full/Half/Off, flashes Full/Reduced, music and haptics. Settings persist, follow `prefers-reduced-motion` and respect safe areas.
+  - *Controls:* full keyboard (arrows or Tab to move focus, Enter, Esc to go back, 1–3 to pick a boon, P to pause) and standard gamepad support.
+  - *Audio:* compressed master bus, a lookahead music sequencer (calm, play and boss modes), and new hurt, shot, kill, elite, roll, shield, descend, UI, heartbeat and victory sounds.
+  - *Performance:* Auto quality drops to Low (DPR 1.5, no bloom) after sustained slow frames. Shared noise buffer, bullet target list computed once per frame.
+  - *Fixes:* duplicate COMBO and synergy text, roll-cooldown ring with Phase Boots, "Room 11 / 10" on the results screen, music reverting from boss mode after a pause, pause-restart dropping the daily flag, missing favicon.
 
 ## Tests
 
-`node harness.cjs` — 28 tests, all passing (18 original + 10 polish). Loads the game's scripts in a VM with stubbed browser globals and checks room gen, boon picks, splitter splits, boss phases, shop purchases/persistence, shield blocking, dodge-roll i-frames, room-clear flow, boss telegraphs, gold pickup, combo, save/load, plus particle cap, audio API + mute persistence, hit-stop, camera bounds, hurt-vignette decay, combo milestones, clear flourish, embers, and polish UI presence.
+- `PW_PATH=<playwright-core> CHROME=<Chrome or Edge> node tests/portal-check.cjs`: 19 browser checks of the CrazyGames adapter (second-wind ad, banking, music, SDK failure modes).
+- `PW_PATH=... CHROME=... node tests/polish-check.cjs`: 28 browser checks of the presentation pass. Covers the keyboard-only flow, death beat timing, picking a boon by number key, settings persistence and pause round-trip, low-quality resolution, gameplay rng isolation from rendering, and layouts at 320×568, 915×412 and 1280×720.
+- `node tests/amplify-config-check.cjs`: Amplify config checks (two need a POSIX `/bin/sh`).
 
 ## Status
 
